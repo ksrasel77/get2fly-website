@@ -34,16 +34,27 @@ export async function health(env) {
 }
 
 export async function stats(env, days) {
-  const d = Math.min(Math.max(parseInt(days, 10) || 30, 1), 90), since = new Date(Date.now() - d * 864e5).toISOString();
-  const orders = await L.list(env, 'orders', `select=id,status,amount,currency,updated_at,created_at&created_at=gte.${q(since)}&order=created_at.desc&limit=5000`);
-  const pays = await L.list(env, 'payments', `select=status,provider,amount,currency,refunded_amount,updated_at&created_at=gte.${q(since)}&order=created_at.desc&limit=5000`);
+  const d = Math.min(Math.max(parseInt(days, 10) || 30, 1), 90), now = Date.now(), t0 = now - d * 864e5, t2 = now - 2 * d * 864e5;
+  const orders = await L.list(env, 'orders', `select=id,status,amount,currency,updated_at,created_at&created_at=gte.${q(new Date(t2).toISOString())}&order=created_at.desc&limit=5000`);
+  const pays = await L.list(env, 'payments', `select=status,provider,amount,currency,refunded_amount,updated_at,created_at&created_at=gte.${q(new Date(t2).toISOString())}&order=created_at.desc&limit=5000`);
   const review = await L.list(env, 'orders', 'select=id&status=eq.needs_review&limit=500');
-  const by = {}; orders.forEach((o) => { by[o.status] = (by[o.status] || 0) + 1; });
-  const sum = (rows, f, c) => { const m = {}; rows.forEach((r) => { m[r[c]] = (m[r[c]] || 0) + Number(f(r)); }); return Object.entries(m).map(([currency, v]) => ({ currency, amount: two(v) })); };
-  const stale = (r) => Date.now() - Date.parse(r.updated_at) > 120000;
-  return { days: d, orders: by, needsReviewNow: review.length, revenue: sum(orders.filter((o) => o.status === 'confirmed'), (o) => o.amount, 'currency'), refunded: sum(pays, (p) => p.refunded_amount, 'currency').filter((x) => Number(x.amount) > 0),
-    stuck: orders.filter((o) => o.status === 'processing' && stale(o)).length + pays.filter((p) => p.status === 'processing' && stale(p)).length,
-    byProvider: pays.reduce((m, p) => { m[p.provider] = (m[p.provider] || 0) + 1; return m; }, {}) };
+  const inCur = (r) => Date.parse(r.created_at) >= t0, cur = orders.filter(inCur), prev = orders.filter((o) => !inCur(o)), pcur = pays.filter(inCur), pprev = pays.filter((x) => !inCur(x));
+  const by = {}; cur.forEach((o) => { by[o.status] = (by[o.status] || 0) + 1; });
+  const money = (rows, f, c) => { const m = {}; rows.forEach((r) => { m[r[c]] = (m[r[c]] || 0) + Number(f(r)); }); return m; };
+  const arr = (m) => Object.entries(m).map(([currency, v]) => ({ currency, amount: two(v) }));
+  const conf = (rows) => rows.filter((o) => o.status === 'confirmed');
+  const revCur = money(conf(cur), (o) => o.amount, 'currency'), revPrev = money(conf(prev), (o) => o.amount, 'currency');
+  const primary = Object.entries(revCur).sort((a, b) => b[1] - a[1])[0] ? Object.entries(revCur).sort((a, b) => b[1] - a[1])[0][0] : (cur[0] && cur[0].currency) || 'USD';
+  const pct = (a, b) => (b > 0 ? Math.round(((a - b) / b) * 1000) / 10 : null);          // null = nothing to compare with
+  const COLLECTED = ['paid', 'partially_refunded', 'refunded', 'refund_pending'];
+  const rate = (rows) => { const c = rows.filter((x) => COLLECTED.includes(x.status)); return c.length ? Math.round((c.filter((x) => Number(x.refunded_amount) > 0).length / c.length) * 1000) / 10 : 0; };
+  const daily = []; for (let i = d - 1; i >= 0; i--) { const day = new Date(now - i * 864e5).toISOString().slice(0, 10), rows = conf(cur).filter((o) => String(o.created_at).slice(0, 10) === day); daily.push({ date: day, count: rows.length, revenue: Object.fromEntries(Object.entries(money(rows, (o) => o.amount, 'currency')).map(([k, v]) => [k, two(v)])) }); }
+  const stale = (r) => now - Date.parse(r.updated_at) > 120000;
+  return { days: d, orders: by, needsReviewNow: review.length, primaryCurrency: primary, revenue: arr(revCur), previousRevenue: arr(revPrev), refunded: arr(money(pcur, (p) => p.refunded_amount, 'currency')).filter((x) => Number(x.amount) > 0),
+    bookings: { current: conf(cur).length, previous: conf(prev).length }, refundRate: { current: rate(pcur), previous: rate(pprev) },
+    trend: { revenue: pct(revCur[primary] || 0, revPrev[primary] || 0), bookings: pct(conf(cur).length, conf(prev).length) }, daily,
+    stuck: cur.filter((o) => o.status === 'processing' && stale(o)).length + pcur.filter((p) => p.status === 'processing' && stale(p)).length,
+    byProvider: pcur.reduce((m, p) => { m[p.provider] = (m[p.provider] || 0) + 1; return m; }, {}) };
 }
 
 export async function listOrders(env, p) {
@@ -62,14 +73,14 @@ export async function listOrders(env, p) {
     const s = new Set(rows.map((r) => r.order_id)); ids = ids ? new Set([...ids].filter((x) => s.has(x))) : s;
   }
   if (ids && !ids.size) return { orders: [], hasMore: false };
-  const c = [`select=${ORDER_COLS}`];
+  const c = [`select=${ORDER_COLS},booking_request`];
   if (ids) c.push(`id=in.(${[...ids].slice(0, 200).join(',')})`);
   const st = p.get('status'); if (st) { if (!/^[a-z_]{3,20}$/.test(st)) throw new Fail(400, 'Invalid filter.'); c.push(`status=eq.${st}`); }
   for (const [k, op] of [['from', 'gte'], ['to', 'lt']]) { const v = p.get(k); if (v) { if (!/^\d{4}-\d{2}-\d{2}/.test(v)) throw new Fail(400, 'Invalid date.'); c.push(`created_at=${op}.${q(v)}`); } }
   c.push('order=created_at.desc', `limit=${limit + 1}`, `offset=${offset}`);
   const rows = await L.list(env, 'orders', c.join('&')), page = rows.slice(0, limit);
   const pays = page.length ? await L.list(env, 'payments', `order_id=in.(${page.map((o) => o.id).join(',')})&select=id,order_id,provider,mode,status,amount,currency,refunded_amount&order=created_at.asc`) : [];
-  return { hasMore: rows.length > limit, orders: page.map((o) => ({ ...pick(o, ORDER_COLS), payments: pays.filter((x) => x.order_id === o.id).map((x) => pick(x, 'id,provider,mode,status,amount,currency,refunded_amount')) })) };
+  return { hasMore: rows.length > limit, orders: page.map((o) => ({ ...pick(o, ORDER_COLS), route: (o.booking_request && o.booking_request.route) || null, payments: pays.filter((x) => x.order_id === o.id).map((x) => pick(x, 'id,provider,mode,status,amount,currency,refunded_amount')) })) };
 }
 
 const allowed = (order, payments, role) => {
