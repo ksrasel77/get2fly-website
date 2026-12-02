@@ -1156,7 +1156,10 @@
     .foot-grid a { display: block; color: #94a3b8; text-decoration: none; margin-bottom: 6px; }
     .foot-grid a:hover { color: #fff; }
     .foot-logo { font-size: 1.4rem; font-weight: 800; color: #fff; }
-    .foot-copy { border-top: 1px solid #1e3a5f; padding-top: 16px; }
+    .foot-copy { border-top: 1px solid #1e3a5f; padding-top: 18px; color: #cbd5e1; }
+    .foot-copy p { margin: 6px 0; line-height: 1.6; }
+    .foot-copy a { color: #93c5fd; text-decoration: none; white-space: nowrap; }
+    .foot-copy a:hover { color: #fff; }
     .text-center { text-align: center; }
 
     @media(min-width:768px) {
@@ -1697,7 +1700,7 @@
       <h3 class="section-heading">Need Help? Talk to Us</h3>
       <p style="color:var(--text-muted);margin-bottom:16px;">Questions about a fare or an existing booking? We reply as quickly as we can.</p>
       <a class="contact-btn" href="#" data-wa="general"><i class="fa-brands fa-whatsapp"></i> WhatsApp</a>
-      <a class="contact-btn alt" href="mailto:support@get2fly.com"><i class="fa-solid fa-envelope"></i> support@get2fly.com</a>
+      <a class="contact-btn alt" href="mailto:info@get2fly.com"><i class="fa-solid fa-envelope"></i> info@get2fly.com</a>
     </div>
   </section>
 
@@ -1904,7 +1907,11 @@
         <div><b>Company</b><a href="#why-us">Why Us</a><a href="#how">How It Works</a><a href="#faq">FAQ</a><a href="#contact">Contact</a></div>
         <div><b>Legal</b><a href="terms.html">Terms &amp; Conditions</a><a href="privacy.html">Privacy Policy</a><a href="refund.html">Refund Policy</a></div>
       </div>
-      <p class="text-center foot-copy">&copy; 2026 Get2Fly. All rights reserved.</p>
+      <div class="text-center foot-copy">
+        <p>&copy; 2026 Get2Fly LLC. All rights reserved.</p>
+        <p>30 N Gould Street, Sheridan, WY 82801, United States</p>
+        <p>Support: <a href="mailto:info@get2fly.com">info@get2fly.com</a> | WhatsApp: <a href="https://wa.me/97337576600" target="_blank" rel="noopener">+973 3757 6600</a></p>
+      </div>
     </div>
   </footer>
 
@@ -2701,12 +2708,12 @@ async function verifyOtpCode(email, otpToken, type = 'signup') {
       const waUrl = text => `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
       const waLines = (title, rows) => title + '\n' + rows.filter(r => r[1]).map(r => `${r[0]}: ${r[1]}`).join('\n');
       document.querySelectorAll('a[data-wa]').forEach(a => {
-        a.href = waReady() ? waUrl('Hello Get2Fly, I need some help with my travel.') : 'mailto:support@get2fly.com';
+        a.href = waReady() ? waUrl('Hello Get2Fly, I need some help with my travel.') : 'mailto:info@get2fly.com';
         a.target = '_blank'; a.rel = 'noopener';
       });
       function sendWhatsApp(text) {
         if (waReady()) window.open(waUrl(text), '_blank', 'noopener');
-        else { serviceStatus.textContent = 'Please email us at support@get2fly.com and we will help you book.'; serviceStatus.classList.add('show'); }
+        else { serviceStatus.textContent = 'Please email us at info@get2fly.com and we will help you book.'; serviceStatus.classList.add('show'); }
       }
       const val = id => document.getElementById(id).value;
       hotelForm.addEventListener('submit', e => {
@@ -2847,7 +2854,7 @@ async function verifyOtpCode(email, otpToken, type = 'signup') {
         else if(k==='alert'){const a=LS('alerts',[]);a.push({from:d.from,to:d.to,price:currencyRates[selectedCurrency].symbol+d.price});SV('alerts',a);}
         else if(k==='country') SV('prefs',{...LS('prefs',{}),country:d.country});
         else if(k==='currency'){const sel=document.getElementById('currency-selector');sel.value=d.cur;sel.dispatchEvent(new Event('change'));}
-        else if(k==='feedback'){window.location.href='mailto:support@get2fly.com?subject='+encodeURIComponent('Get2Fly feedback')+'&body='+encodeURIComponent(d.msg);return;}
+        else if(k==='feedback'){window.location.href='mailto:info@get2fly.com?subject='+encodeURIComponent('Get2Fly feedback')+'&body='+encodeURIComponent(d.msg);return;}
         if(['profile','country','currency'].includes(k)) stack.pop();
         render();
       });
@@ -2993,7 +3000,7 @@ document.getElementById('ls-rback')?.addEventListener('click', () => {
 
       // ===== Service pages: Manage booking, Online check-in, Contact support =====
       const svcEl = document.getElementById('svc'), svcBody = document.getElementById('svc-body');
-      const SUPPORT_PHONE = '+97337576600', SUPPORT_EMAIL = 'support@get2fly.com';
+      const SUPPORT_PHONE = '+97337576600', SUPPORT_EMAIL = 'info@get2fly.com';
       let svcOpen = false, svcKind = null, svcLast = null;
       const waHref = text => waReady() ? waUrl(text) : 'mailto:' + SUPPORT_EMAIL + '?subject=' + encodeURIComponent('Get2Fly support') + '&body=' + encodeURIComponent(text);
       const faq = items => `<div class="svc-faq-title">Frequently asked questions</div><div class="svc-faq">${items.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join('')}</div>`;
