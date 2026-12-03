@@ -1,5 +1,5 @@
 // Shared helpers: turns a Duffel order into simple data used by the confirmation email and the PDF e-ticket.
-export const COMPANY = { name: 'Get2Fly', address: '30 N Gould St, Ste R, Sheridan, WY 82801, USA', addressLines: ['30 N Gould St, Ste R', 'Sheridan, WY 82801, USA'], phone: '+973 3757 6600', email: 'support@get2fly.com', site: 'https://get2fly.com' };
+export const COMPANY = { name: 'Get2Fly', legalName: 'Get2Fly LLC', address: '30 N Gould Street, Sheridan, WY 82801, United States', addressLines: ['30 N Gould Street', 'Sheridan, WY 82801, United States'], phone: '+973 3757 6600', email: 'info@get2fly.com', site: 'https://get2fly.com' };
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 export const when = (iso) => { const [y, m, d] = iso.slice(0, 10).split('-').map(Number); return `${d} ${MONTHS[m - 1]} ${y}, ${DAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]} ${iso.slice(11, 16)}`; };
 export const dur = (d) => { const m = /PT(?:(\d+)H)?(?:(\d+)M)?/.exec(d || ''); return m ? `${m[1] ? m[1] + 'h ' : ''}${m[2] ? m[2] + 'min' : ''}`.trim() || '0min' : ''; };

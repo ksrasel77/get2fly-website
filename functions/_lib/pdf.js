@@ -47,11 +47,11 @@ class Doc {
 
 export function buildPdf(order, paid) {
   const n = normalize(order, paid);
-  const d = new Doc([`${COMPANY.name}  |  ${COMPANY.address}`, `${COMPANY.phone}  |  ${COMPANY.email}  |  ${COMPANY.site.replace('https://', '')}`]);
+  const d = new Doc([`${COMPANY.legalName}  |  ${COMPANY.address}`, `${COMPANY.phone}  |  ${COMPANY.email}  |  ${COMPANY.site.replace('https://', '')}`]);
   // Header: logo left, company details right
   const lh = 46, lw = lh * LOGO.w / LOGO.h;
   d.image(M, H - M - lh + 6, lw, lh);
-  d.text(COMPANY.name, W - M, H - M, { size: 11, bold: true, color: NAVY, right: true });
+  d.text(COMPANY.legalName, W - M, H - M, { size: 11, bold: true, color: NAVY, right: true });
   COMPANY.addressLines.concat([COMPANY.phone, COMPANY.email]).forEach((l, i) => d.text(l, W - M, H - M - 13 - i * 11.5, { size: 8.5, color: GRAY, right: true }));
   d.hr(H - M - 62, '#cbd5e1'); d.y = H - M - 92;
   // Title and PNR
@@ -115,7 +115,7 @@ export function buildPdf(order, paid) {
   // Page 2: travel conditions
   d.y -= 14; d.heading('Travel Conditions', 330);
   d.para(`A short summary of the conditions that apply to your booking. The full text is in our Terms & Conditions, Privacy Policy and Refund Policy at ${COMPANY.site.replace('https://', '')}.`, { size: 9.5, color: GRAY }); d.y -= 6;
-  [['Our role', `${COMPANY.name} is a travel agent. We arrange your flight with the airline. Your contract for carriage is with the airline, and the airline's conditions of carriage apply to your journey.`],
+  [['Our role', `${COMPANY.legalName} is a travel agent. We arrange your flight with the airline. Your contract for carriage is with the airline, and the airline's conditions of carriage apply to your journey.`],
    ['Changes, cancellations and refunds', 'Whether a ticket can be changed or refunded depends on the fare rules of the airline. Please read our Refund Policy. Contact us as early as possible, because airline deadlines and fees can change close to departure.'],
    ['Baggage', 'Free baggage allowance depends on the airline, route and cabin. Baggage weight limits are set by the airline, and extra or overweight bags may be charged at the airport.'],
    ['Airline schedule changes and delays', 'Airlines may change schedules or cancel flights. We will pass on notices we receive and help you with your options, but the airline is responsible for the flight and for any compensation required by law.'],

@@ -45,7 +45,7 @@ ${flights}
 <h3 style="font-size:16px;margin:24px 0 8px;color:#0B2545">&#128100; Traveler Information</h3><div style="border:1px solid #e2e8f0;border-radius:10px;padding:14px">${travelers}</div>
 <div style="background:#f8fafc;border-radius:10px;padding:14px;margin-top:20px;font-size:13px"><b>Need help? We are here 24/7.</b><br>WhatsApp or call ${esc(COMPANY.phone)}<br>Email ${esc(COMPANY.email)}</div>
 </td></tr>
-<tr><td style="background:#f8fafc;padding:16px 24px;font-size:12px;color:#64748b;text-align:center;line-height:1.7">${esc(COMPANY.name)}, ${esc(COMPANY.address)}<br>${esc(COMPANY.phone)} | ${esc(COMPANY.email)}<br><a href="${COMPANY.site}/terms.html" style="color:#64748b">Terms</a> · <a href="${COMPANY.site}/privacy.html" style="color:#64748b">Privacy</a> · <a href="${COMPANY.site}/refund.html" style="color:#64748b">Refund Policy</a><br>&copy; 2026 ${esc(COMPANY.name)}. All rights reserved.</td></tr>
+<tr><td style="background:#f8fafc;padding:16px 24px;font-size:12px;color:#64748b;text-align:center;line-height:1.7">${esc(COMPANY.legalName)}, ${esc(COMPANY.address)}<br>${esc(COMPANY.phone)} | ${esc(COMPANY.email)}<br><a href="${COMPANY.site}/terms.html" style="color:#64748b">Terms</a> · <a href="${COMPANY.site}/privacy.html" style="color:#64748b">Privacy</a> · <a href="${COMPANY.site}/refund.html" style="color:#64748b">Refund Policy</a><br>&copy; 2026 ${esc(COMPANY.name)}. All rights reserved.</td></tr>
 </table></div>`;
 
   const text = [`${n.test ? '[TEST BOOKING] ' : ''}Dear ${first}, you have successfully booked your flight!`, `PNR code: ${n.ref}`, 'Your e-ticket PDF is attached.', '',
