@@ -954,6 +954,11 @@
     .airport-list-item:hover {
       background: #f8fafc;
     }
+    .airport-list-item.active { background: #eef6ff; }
+    .ap-msg { padding: 14px 8px; color: var(--text-muted); font-size: 0.9rem; }
+    #airport-results-list { max-height: calc(100vh - 230px); overflow-y: auto; }
+    .route-box { min-width: 0; }
+    .route-box .city-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
     .airport-info h5 {
       font-size: 0.95rem;
@@ -1717,6 +1722,12 @@
         <input type="text" class="drawer-search-field" id="drawer-search-input" placeholder="Type city or airport code (e.g. DAC, JFK, DXB)..." autocomplete="off">
       </div>
 
+      <div id="airport-results" hidden>
+        <div class="drawer-section-title" id="airport-results-title">Search results</div>
+        <div id="airport-results-list" role="listbox"></div>
+      </div>
+
+      <div id="airport-default">
       <div class="drawer-section-title">Nearby Airports</div>
       <div id="nearby-airports-list">
         <div class="airport-list-item" onclick="selectAirport('Manama, Bahrain', 'BAH', 'Bahrain Intl. Airport')">
@@ -1773,6 +1784,7 @@
           <div class="airport-info"><h5><i class="fa-solid fa-plane"></i> London, UK</h5><p>Heathrow Airport</p></div><span class="iata-badge">LHR</span>
         </div>
       </div>
+      </div><!-- /airport-default -->
     </div>
   </div>
 
@@ -2133,15 +2145,7 @@ async function verifyOtpCode(email, otpToken, type = 'signup') {
         paxSummaryText.textContent = `${paxText}, ${searchState.cabinClass}`;
       }
 
-      // Filter Drawer Airport Items on Input Search
-      drawerSearchInput.addEventListener('input', function() {
-        const query = drawerSearchInput.value.toLowerCase().trim();
-        const items = document.querySelectorAll('#airport-drawer .airport-list-item, #airport-drawer .pop-tag');
-        items.forEach(item => {
-          const text = item.textContent.toLowerCase();
-          item.style.display = text.includes(query) ? '' : 'none';
-        });
-      });
+      // Airport search inside the popup is handled by /airport-search.js (it searches /airports.json)
 
       // Flight Search Handler
       const flightForm = document.getElementById('flight-form');
@@ -3203,5 +3207,6 @@ document.getElementById('ls-rback')?.addEventListener('click', () => {
       if (mq && /^[A-Za-z0-9]{5,8}$/.test(mq)) openSvc('manage', { ref: mq.toUpperCase() });
     });
   </script>
+  <script src="/airport-search.js" defer></script>
 </body>
 </html>

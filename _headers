@@ -3,6 +3,9 @@
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=()
 
+/airports.json
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
 /admin.html
   X-Frame-Options: DENY
   Referrer-Policy: no-referrer
