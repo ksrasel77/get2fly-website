@@ -9,18 +9,23 @@
 //   verifyWebhook(env, {headers, rawBody}) -> {valid, retry?, event?: {providerEventId, type, providerPaymentId?, providerCaptureId?, providerRefundId?, amount?, currency?}}
 import { paypal } from './paypal.js';
 import { testfree } from './testfree.js';
-export const REGISTRY = { paypal, testfree };
+import { duffelPayments } from './duffel-payments.js';
+export const REGISTRY = { paypal, testfree, duffel_payments: duffelPayments };
 export const duffelMode = (env) => (String(env.DUFFEL_TOKEN || '').startsWith('duffel_live_') ? 'live' : 'test');
 export const adapterFor = (name, registry = REGISTRY) => registry[String(name || '').toLowerCase()] || null;
+// PAYMENT_PROVIDERS="duffel_payments,paypal" lists the methods customers may choose from (the first is the default).
+// The old single PAYMENT_PROVIDER variable still works. The browser can only pick from this server-side list.
+export const enabledProviderNames = (env) => [...new Set(String(env.PAYMENT_PROVIDERS || env.PAYMENT_PROVIDER || 'paypal').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean))];
 
-// Picks the provider from configuration and refuses unsafe combinations (missing keys, test/live mixing).
-export function configuredProvider(env, registry = REGISTRY) {
-  const name = String(env.PAYMENT_PROVIDER || 'paypal').toLowerCase();
-  const adapter = adapterFor(name, registry);
-  if (!adapter) return { error: `unknown payment provider "${name}"` };
+// Returns a ready-to-use provider for `name`, or the reason it cannot be used. Refuses missing keys and test/live mixing.
+export function configuredProvider(env, registry = REGISTRY, name) {
+  const wanted = String(name || enabledProviderNames(env)[0] || '').toLowerCase(), adapter = adapterFor(wanted, registry);
+  if (!adapter) return { error: `unknown payment provider "${wanted}"` };
   const mode = env.PAYMENT_MODE === 'live' ? 'live' : 'test';
   const problem = adapter.configProblem(env, mode);
-  if (problem) return { error: problem, name };
-  if (mode !== duffelMode(env)) return { error: `payment mode (${mode}) does not match the Duffel token (${duffelMode(env)})`, name };
-  return { provider: { name, mode, ...adapter } };
+  if (problem) return { error: problem, name: wanted };
+  if (mode !== duffelMode(env)) return { error: `payment mode (${mode}) does not match the Duffel token (${duffelMode(env)})`, name: wanted };
+  return { provider: { name: wanted, mode, ...adapter } };
 }
+// Every enabled method that is ready right now (used by the checkout screen).
+export const readyProviders = (env, registry = REGISTRY) => enabledProviderNames(env).map((n) => configuredProvider(env, registry, n)).filter((c) => c.provider).map((c) => c.provider);

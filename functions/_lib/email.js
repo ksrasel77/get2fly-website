@@ -43,7 +43,7 @@ ${hr}<div style="font-size:15px">PNR code for your flight: <b style="color:#2196
 <div style="font-size:13px;color:#475569;line-height:1.6">- You may need a transit visa for an international connecting flight. We strongly recommend checking each country's transit visa requirements on its official consular website before your flight.<br><br>- You need to complete the airport check-in procedures at least 60 minutes before departure, or earlier if your airline requires it.</div></div>
 ${flights}
 <h3 style="font-size:16px;margin:24px 0 8px;color:#0B2545">&#128100; Traveler Information</h3><div style="border:1px solid #e2e8f0;border-radius:10px;padding:14px">${travelers}</div>
-<div style="background:#f8fafc;border-radius:10px;padding:14px;margin-top:20px;font-size:13px"><b>Need help? We are here 24/7.</b><br>WhatsApp or call ${esc(COMPANY.phone)}<br>Email ${esc(COMPANY.email)}</div>
+<div style="background:#f8fafc;border-radius:10px;padding:14px;margin-top:20px;font-size:13px"><b>Need help? We are here every day, 9:00 AM to 10:00 PM (GMT+3).</b><br>WhatsApp or call ${esc(COMPANY.phone)}<br>Email ${esc(COMPANY.email)}</div>
 </td></tr>
 <tr><td style="background:#f8fafc;padding:16px 24px;font-size:12px;color:#64748b;text-align:center;line-height:1.7">${esc(COMPANY.legalName)}, ${esc(COMPANY.address)}<br>${esc(COMPANY.phone)} | ${esc(COMPANY.email)}<br><a href="${COMPANY.site}/terms.html" style="color:#64748b">Terms</a> · <a href="${COMPANY.site}/privacy.html" style="color:#64748b">Privacy</a> · <a href="${COMPANY.site}/refund.html" style="color:#64748b">Refund Policy</a><br>&copy; 2026 ${esc(COMPANY.name)}. All rights reserved.</td></tr>
 </table></div>`;
@@ -51,7 +51,7 @@ ${flights}
   const text = [`${n.test ? '[TEST BOOKING] ' : ''}Dear ${first}, you have successfully booked your flight!`, `PNR code: ${n.ref}`, 'Your e-ticket PDF is attached.', '',
     ...n.slices.flatMap((s, i) => s.segments.map((g) => `${i ? 'Return' : 'Departure'}: ${g.airline} ${g.flight}, ${g.fromCity} (${g.from}) to ${g.toCity} (${g.to})\n  Departs ${when(g.dep)}\n  Arrives ${when(g.arr)}${g.layover ? '\n  Layover after this flight: ' + g.layover : ''}`)), '',
     'Travelers:', ...n.passengers.map((p) => `  ${p.name} - ticket number: ${p.tickets.length ? p.tickets.join(', ') : 'pending'}`), '',
-    `Please carry your PNR and ID. Be at the airport at least ${n.international ? 3 : 2} hours before your flight.`, `Manage your booking: ${manage}`, `Support 24/7: ${COMPANY.phone} or ${COMPANY.email}`, `${COMPANY.name}, ${COMPANY.address}`].join('\n');
+    `Please carry your PNR and ID. Be at the airport at least ${n.international ? 3 : 2} hours before your flight.`, `Manage your booking: ${manage}`, `Support (daily, 9:00 AM to 10:00 PM GMT+3): ${COMPANY.phone} or ${COMPANY.email}`, `${COMPANY.name}, ${COMPANY.address}`].join('\n');
   return { subject, html, text, ref: n.ref };
 }
 

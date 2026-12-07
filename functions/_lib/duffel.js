@@ -17,17 +17,33 @@ export function validateRequest(body) {
   return { ok: true, clean: { contact: { email: c.email, phone: c.phone }, passengers } };
 }
 
+// Fare rules as Duffel reports them. null = the airline did not provide this rule (we must say so, never guess).
+const cond = (c) => (c == null ? null : { allowed: !!c.allowed, penaltyAmount: c.penalty_amount == null ? null : String(c.penalty_amount), penaltyCurrency: c.penalty_currency || null });
+const bagOf = (slice) => {
+  let ck = Infinity, co = Infinity;
+  for (const sg of slice.segments || []) {
+    const bs = (sg.passengers && sg.passengers[0] && sg.passengers[0].baggages) || [];
+    ck = Math.min(ck, bs.filter((b) => b.type === 'checked').reduce((a, b) => a + (b.quantity || 0), 0));
+    co = Math.min(co, bs.filter((b) => b.type === 'carry_on').reduce((a, b) => a + (b.quantity || 0), 0));
+  }
+  return { checked: ck === Infinity ? 0 : ck, carryOn: co === Infinity ? 0 : co };
+};
 export async function getOffer(env, offerId) {
   let r;
   try { r = await fetch(`https://api.duffel.com/air/offers/${encodeURIComponent(offerId)}`, { headers: hdr(env) }); } catch (e) { return { outcome: 'unavailable' }; }
   const j = await r.json().catch(() => null);
   if (r.status >= 500 || !j) return { outcome: 'unavailable' };
   if (!r.ok) return { outcome: 'expired' };
-  const d = j.data, s0 = (d.slices || [])[0];
+  const d = j.data, s0 = (d.slices || [])[0], p0 = s0 && s0.segments && s0.segments[0] && s0.segments[0].passengers && s0.segments[0].passengers[0];
+  const oc = d.conditions || {}, sc = (s0 && s0.conditions) || {};
   return { outcome: 'ok', offer: {
-    id: d.id, total: d.total_amount, currency: d.total_currency, expiresAt: d.expires_at,
+    id: d.id, total: d.total_amount, currency: d.total_currency, base: d.base_amount, tax: d.tax_amount, expiresAt: d.expires_at,
+    airline: d.owner ? { name: d.owner.name, iata: d.owner.iata_code } : null,
+    cabin: (p0 && p0.cabin_class) || null, cabinName: (p0 && p0.cabin_class_marketing_name) || null,
+    conditions: { change: cond(oc.change_before_departure !== undefined ? oc.change_before_departure : sc.change_before_departure), refund: cond(oc.refund_before_departure !== undefined ? oc.refund_before_departure : sc.refund_before_departure) },
     passengers: d.passengers.map((p) => ({ id: p.id, type: isChild(p) ? 'child' : 'adult' })),
-    route: s0 ? { from: s0.origin.iata_code, to: s0.destination.iata_code, date: (s0.segments && s0.segments[0] && s0.segments[0].departing_at || '').slice(0, 10) } : null
+    route: s0 ? { from: s0.origin.iata_code, to: s0.destination.iata_code, date: (s0.segments && s0.segments[0] && s0.segments[0].departing_at || '').slice(0, 10) } : null,
+    slices: (d.slices || []).map((x) => ({ from: x.origin.iata_code, to: x.destination.iata_code, baggage: bagOf(x) }))
   } };
 }
 
@@ -47,7 +63,7 @@ export function mapPassengers(offer, clean) {
 export async function createOrder(env, { offerId, passengers, amount, currency }) {
   let r = null;
   try {
-    r = await fetch('https://api.duffel.com/air/orders', { method: 'POST', headers: hdr(env, true), body: JSON.stringify({ data: { selected_offers: [offerId], passengers, payments: [{ type: 'balance', amount, currency }] } }) });
+    r = await fetch('https://api.duffel.com/air/orders', { method: 'POST', headers: hdr(env, true), body: JSON.stringify({ data: { type: 'instant', selected_offers: [offerId], passengers, payments: [{ type: 'balance', amount, currency }] } }) });
   } catch (e) { return { outcome: 'unknown' }; }
   const j = await r.json().catch(() => null);
   if (!j || r.status >= 500) return { outcome: 'unknown' };

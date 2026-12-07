@@ -121,7 +121,7 @@ export function buildPdf(order, paid) {
    ['Airline schedule changes and delays', 'Airlines may change schedules or cancel flights. We will pass on notices we receive and help you with your options, but the airline is responsible for the flight and for any compensation required by law.'],
    ['Travel documents and visas', 'You are responsible for valid passports, visas, health documents and transit requirements for every country on your journey. Names on this ticket must match your passport exactly.'],
    ['Check-in and airport times', `Please carry your booking reference (PNR) and ID${n.international ? ' (passport for international flights)' : ''}. Be at the airport at least ${n.international ? 3 : 2} hours before departure, and complete check-in at least 60 minutes before departure or earlier if your airline requires it. Online check-in is done on the airline's website.`],
-   ['Need help?', `We are here 24/7. WhatsApp or call ${COMPANY.phone}, or email ${COMPANY.email}.`]
+   ['Need help?', `We are here every day, 9:00 AM to 10:00 PM (GMT+3). WhatsApp or call ${COMPANY.phone}, or email ${COMPANY.email}.`]
   ].forEach(([h, t]) => { d.need(64); d.y -= 4; d.text(h, M, d.y, { size: 11, bold: true, color: NAVY }); d.y -= 15; d.para(t, { size: 9.5 }); d.y -= 4; });
   d.y -= 8; d.text(`Thank you for choosing ${COMPANY.name}!`, M, d.y, { size: 13, bold: true, color: NAVY });
   return d.build();

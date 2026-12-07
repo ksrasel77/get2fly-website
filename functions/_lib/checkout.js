@@ -3,9 +3,9 @@
 // order:   pending -> processing -> confirmed ; pending|processing -> failed ; any -> needs_review
 // Only this server code changes these statuses (database triggers reject illegal jumps). The browser can never mark anything paid or confirmed.
 import * as L from './ledger.js';
-import { configuredProvider, adapterFor } from './payments/index.js';
+import { configuredProvider, adapterFor, enabledProviderNames } from './payments/index.js';
 import * as D from './duffel.js';
-import { computeFee } from './pricing.js';
+import { priceQuote, PricingError } from './pricing.js';
 import { sendConfirmation } from './email.js';
 import { Fail } from './http.js';
 
@@ -23,33 +23,69 @@ async function ev(env, order, payment, type, from, to, detail, source, strict) {
 }
 const methodLabel = (p) => (adapterFor(p.provider) || {}).label || p.provider;
 
-// ---------------------------------------------------------------- 1. start a checkout (before any money moves)
+// ---------------------------------------------------------------- 1. quote + start a checkout (before any money moves)
+// Canonical text of an object (sorted keys), used to tell whether the traveler details changed.
+const canon = (v) => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map((kk) => [kk, x[kk]])) : x));
+const notReady = (why, name) => { logErr({ event: 'payments_not_ready', provider: name, reason: why }); return new Fail(503, 'Online payment is not available right now. Please contact us on WhatsApp.'); };
+// The browser may only choose among the methods enabled on the server.
+function pickProvider(env, requested) {
+  const enabled = enabledProviderNames(env), name = requested ? String(requested).toLowerCase() : enabled[0];
+  if (!enabled.includes(name)) throw new Fail(400, 'This payment method is not available.');
+  const cfg = configuredProvider(env, undefined, name);
+  if (!cfg.provider) throw notReady(cfg.error, name);
+  return cfg.provider;
+}
+function priced(env, provider, offer) {
+  try { return priceQuote(env, { supplier: offer.total, base: offer.base, tax: offer.tax, currency: offer.currency, travelers: offer.passengers.length, provider: provider.name, cabin: offer.cabin, route: offer.route }); }
+  catch (e) {
+    if (!(e instanceof PricingError)) throw e;
+    logErr({ event: 'pricing_error', code: e.code, currency: offer.currency });
+    throw new Fail(e.code === 'currency_unsupported' || e.code === 'fee_too_high' ? 400 : 503, e.code === 'currency_unsupported' ? 'Online booking is not available in this currency yet. Please contact us on WhatsApp.' : 'This fare cannot be priced online right now.', { code: e.code });
+  }
+}
+async function freshOffer(env, offerId) {
+  const off = await D.getOffer(env, offerId);
+  if (off.outcome === 'expired') throw new Fail(410, 'This fare has expired. Please search again.', { code: 'offer_expired' });
+  if (off.outcome !== 'ok') throw new Fail(503, 'The airline service is temporarily unavailable. Please try again.');
+  return off.offer;
+}
+const money2 = (n) => (n == null ? null : two(n));
+
+// What the customer sees BEFORE paying: itemized price, the airline's fare rules and baggage. Everything is computed here, never in the browser.
+export async function buildQuote(env, body) {
+  const offerId = String(body.offerId || ''); if (!offerId || offerId.length > 120) throw new Fail(400, 'Invalid request.');
+  const provider = pickProvider(env, body.provider), offer = await freshOffer(env, offerId), q = priced(env, provider, offer);
+  return { offerId, provider: provider.name, currency: q.currency, travelers: offer.passengers.length, expiresAt: offer.expiresAt || null, airline: offer.airline, cabin: offer.cabinName || offer.cabin,
+    price: { baseFare: money2(q.baseFare), taxes: money2(q.taxes), supplierTotal: two(q.supplier), serviceFee: two(q.serviceFee), total: two(q.total) },
+    conditions: offer.conditions, baggage: offer.slices.map((x) => ({ from: x.from, to: x.to, checked: x.baggage.checked, carryOn: x.baggage.carryOn })) };
+}
+
 export async function startCheckout(env, body) {
-  const cfg = configuredProvider(env);
-  if (!cfg.provider || !L.ledgerReady(env)) { logErr({ event: 'payments_not_ready', reason: cfg.error || 'ledger not configured' }); throw new Fail(503, 'Online payment is not available right now. Please contact us on WhatsApp.'); }
-  const provider = cfg.provider, key = String(body.idempotencyKey || ''), offerId = String(body.offerId || '');
-  if (!KEY.test(key) || !offerId || offerId.length > 120) throw new Fail(400, 'Invalid request.');
+  if (!L.ledgerReady(env)) throw notReady('ledger not configured');
+  const provider = pickProvider(env, body.provider), key = String(body.idempotencyKey || ''), offerId = String(body.offerId || ''), quoted = Number(body.quotedTotal);
+  if (!KEY.test(key) || !offerId || offerId.length > 120 || !(quoted > 0)) throw new Fail(400, 'Invalid request.');
   const v = D.validateRequest(body); if (!v.ok) throw new Fail(400, v.error);
 
   let order = await L.find(env, 'orders', `idempotency_key=eq.${encodeURIComponent(key)}`);
-  if (order) {                                               // same checkout sent again (double click, retry, second tab)
+  if (order) {                                               // same checkout sent again (double click, retry, second tab, refresh)
     if (order.offer_id !== offerId) throw new Fail(409, 'This checkout belongs to a different flight. Please refresh the page.');
+    const { route, ...saved } = order.booking_request || {};
     const pay = await L.find(env, 'payments', `order_id=eq.${order.id}&status=in.(pending,authorized,processing,paid)&order=created_at.desc`);
+    // Details or payment method changed since the order was saved: the browser must start a new checkout (the saved traveler snapshot is what gets booked).
+    if (canon(saved) !== canon(v.clean) || (pay && pay.provider !== provider.name)) throw new Fail(409, 'Your details changed. Please review and confirm again.', { code: 'details_changed' });
     if (pay && pay.provider_payment_id && order.status === 'pending' && ['pending', 'authorized'].includes(pay.status)) {
-      return { paymentId: pay.id, orderRef: order.public_ref, provider: pay.provider, mode: pay.mode, clientPayload: provider.clientPayload(pay.provider_payment_id), amount: two(order.amount), currency: order.currency, fee: two(order.fee_amount), reused: true };
+      return { paymentId: pay.id, orderRef: order.public_ref, provider: pay.provider, mode: pay.mode, clientPayload: await provider.clientPayload(pay.provider_payment_id, null, env), amount: two(order.amount), currency: order.currency, fee: two(order.fee_amount), reused: true };
     }
     throw new Fail(409, 'This checkout has already been used. Please check your booking status or refresh the page.', { orderRef: order.public_ref, paymentId: pay && pay.id });
   }
 
-  const off = await D.getOffer(env, offerId);
-  if (off.outcome === 'expired') throw new Fail(410, 'This fare has expired. Please search again.');
-  if (off.outcome !== 'ok') throw new Fail(503, 'The airline service is temporarily unavailable. Please try again.');
-  const offer = off.offer, map = D.mapPassengers(offer, v.clean);
+  const offer = await freshOffer(env, offerId), map = D.mapPassengers(offer, v.clean);
   if (!map.ok) throw new Fail(400, map.error);              // find problems BEFORE taking money
   if (!provider.supportsCurrency(offer.currency)) throw new Fail(400, `Payments in ${offer.currency} are not supported for this fare.`);
+  const q = priced(env, provider, offer), total = q.total;
+  if (Math.abs(quoted - total) > 0.005) throw new Fail(409, 'The price changed since you last looked. Please review the new total.', { code: 'price_changed', newTotal: two(total) });   // the customer must pay exactly what they saw
 
-  const fare = Number(offer.total), fee = computeFee(env, fare, offer.passengers.length), total = Math.round((fare + fee) * 100) / 100;
-  const row = { public_ref: newRef(), idempotency_key: key, offer_id: offerId, amount: two(total), fare_amount: two(fare), fee_amount: two(fee), currency: offer.currency, travelers: offer.passengers.length, booking_request: { ...v.clean, route: offer.route } };
+  const row = { public_ref: newRef(), idempotency_key: key, offer_id: offerId, amount: two(total), fare_amount: two(q.supplier), fee_amount: two(q.serviceFee), currency: offer.currency, travelers: offer.passengers.length, booking_request: { ...v.clean, route: offer.route } };
   try { order = await L.insert(env, 'orders', row); }
   catch (e) {
     if (e.code !== 'conflict') throw e;
@@ -57,6 +93,8 @@ export async function startCheckout(env, body) {
     if (!order) { row.public_ref = newRef(); order = await L.insert(env, 'orders', row); }          // reference collision: retry once
     else throw new Fail(409, 'This checkout is already in progress. Please wait a moment and try again.', { orderRef: order.public_ref });
   }
+  // Cost estimates and the rule used, kept for accounting (supplier_amount = fare_amount, customer_amount = amount). Never blocks a sale.
+  await L.patch(env, 'orders', order.id, { pricing: q.internal }).catch(() => logErr({ event: 'pricing_not_saved', orderRef: order.public_ref }));
   const payment = await L.insert(env, 'payments', { order_id: order.id, provider: provider.name, mode: provider.mode, amount: two(total), currency: offer.currency });
   let created = null;
   try { created = await provider.createPayment(env, { paymentId: payment.id, orderRef: order.public_ref, amount: total, currency: offer.currency, formatted: provider.formatAmount(total, offer.currency) }); } catch (e) { created = null; }
@@ -66,8 +104,8 @@ export async function startCheckout(env, body) {
     throw new Fail(502, 'We could not start the payment. Please try again.');
   }
   await L.patch(env, 'payments', payment.id, { provider_payment_id: created.providerPaymentId });
-  await ev(env, order, payment, 'payment_created', null, 'pending', { amount: two(total), currency: offer.currency }, 'api', true);
-  return { paymentId: payment.id, orderRef: order.public_ref, provider: provider.name, mode: provider.mode, clientPayload: provider.clientPayload(created.providerPaymentId, created), amount: two(total), currency: offer.currency, fee: two(fee) };
+  await ev(env, order, payment, 'payment_created', null, 'pending', { amount: two(total), currency: offer.currency, supplier: two(q.supplier), serviceFee: two(q.serviceFee) }, 'api', true);
+  return { paymentId: payment.id, orderRef: order.public_ref, provider: provider.name, mode: provider.mode, clientPayload: await provider.clientPayload(created.providerPaymentId, created, env), amount: two(total), currency: offer.currency, fee: two(q.serviceFee) };
 }
 
 // ---------------------------------------------------------------- 2. complete: verify payment, then book (safe to call many times)
@@ -77,7 +115,7 @@ export async function completeCheckout(env, body, depth = 0) {
   const payment = await L.find(env, 'payments', `id=eq.${id}`); if (!payment) throw new Fail(404, 'Payment not found.');
   const order = await L.find(env, 'orders', `id=eq.${payment.order_id}`);
   const adapter = adapterFor(payment.provider);
-  const cfg = configuredProvider({ ...env, PAYMENT_PROVIDER: payment.provider });
+  const cfg = configuredProvider(env, undefined, payment.provider);
   if (!adapter || !cfg.provider) { logErr({ event: 'provider_unavailable', provider: payment.provider, reason: cfg.error }); throw new Fail(503, 'Online payment is not available right now.'); }
   const provider = cfg.provider;
 
@@ -113,6 +151,7 @@ export async function completeCheckout(env, body, depth = 0) {
         logErr({ event: 'PAID_BUT_NOT_RECORDED', orderRef: order.public_ref, paymentId: pay.id, captureId: res.providerCaptureId, code: e.code });
         throw new Fail(503, `We received your payment but could not finish recording it. Please do not pay again. Contact us on WhatsApp with reference ${order.public_ref}.`, { orderRef: order.public_ref });
       }
+      if (res.fee || res.card) await L.patch(env, 'payments', pay.id, { ...(res.fee ? { provider_fee: res.fee.amount, provider_fee_currency: res.fee.currency, provider_net: res.fee.net } : {}), ...(res.card ? { card_country: res.card.country, card_network: res.card.network } : {}) }).catch(() => logErr({ event: 'provider_fee_not_saved', orderRef: order.public_ref }));   // accounting detail: never blocks the booking
       await ev(env, order, pay, 'payment_paid', 'processing', 'paid', { captureId: res.providerCaptureId });
       return bookFlight(env, provider, order, { ...pay, status: 'paid', provider_capture_id: res.providerCaptureId });
     }
@@ -190,7 +229,7 @@ export async function confirmOrder(env, order, payment, duffelOrder, recovered) 
 export async function refundPayment(env, { paymentId, amount, reason, requestedBy, idempotencyKey }) {
   const payment = await L.find(env, 'payments', `id=eq.${paymentId}`); if (!payment) throw new Fail(404, 'Payment not found.');
   const order = await L.find(env, 'orders', `id=eq.${payment.order_id}`);
-  const adapter = adapterFor(payment.provider), cfg = configuredProvider({ ...env, PAYMENT_PROVIDER: payment.provider });
+  const adapter = adapterFor(payment.provider), cfg = configuredProvider(env, undefined, payment.provider);
   if (!adapter || !cfg.provider) throw new Fail(503, 'The payment provider is not available.');
   const key = String(idempotencyKey || ''); if (!key) throw new Fail(400, 'A refund needs an idempotency key.');
   const existing = await L.find(env, 'refunds', `idempotency_key=eq.${encodeURIComponent(key)}`);

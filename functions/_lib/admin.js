@@ -1,8 +1,8 @@
 // Admin API logic. Every function here runs only after requireStaff() has approved the request.
 import * as L from './ledger.js';
 import { Fail } from './http.js';
-import { configuredProvider, adapterFor, duffelMode } from './payments/index.js';
-import { feeConfig } from './pricing.js';
+import { configuredProvider, readyProviders, adapterFor, duffelMode } from './payments/index.js';
+import { pricingSummary } from './pricing.js';
 import { refundPayment, reconcileOrder, confirmOrder } from './checkout.js';
 import { sendConfirmation } from './email.js';
 import * as D from './duffel.js';
@@ -27,10 +27,10 @@ const note = (v, min) => { const t = String(v || '').trim(); if (t.length < (min
 export const me = (staff, env) => ({ id: staff.id, email: staff.email, role: staff.role, mfaRequired: String(env.ADMIN_REQUIRE_MFA) === 'true' });
 
 export async function health(env) {
-  const cfg = configuredProvider(env); let ledger = false;
+  const cfg = configuredProvider(env), enabled = readyProviders(env).map((x) => x.name); let ledger = false;
   try { await L.list(env, 'orders', 'select=id&limit=1'); ledger = true; } catch (e) { ledger = false; }
   return { provider: cfg.provider ? { name: cfg.provider.name, mode: cfg.provider.mode, ok: true } : { ok: false, problem: cfg.error }, ledgerReachable: ledger, duffelMode: duffelMode(env), paymentModeSetting: env.PAYMENT_MODE === 'live' ? 'live' : 'test',
-    webhookSecretSet: !!env.PAYPAL_WEBHOOK_ID, emailConfigured: !!env.RESEND_API_KEY, adminEmailAllowList: !!env.ADMIN_EMAILS, mfaRequired: String(env.ADMIN_REQUIRE_MFA) === 'true', fee: feeConfig(env) };
+    webhookSecretSet: !!env.PAYPAL_WEBHOOK_ID, emailConfigured: !!env.RESEND_API_KEY, adminEmailAllowList: !!env.ADMIN_EMAILS, mfaRequired: String(env.ADMIN_REQUIRE_MFA) === 'true', pricing: pricingSummary(env, cfg.provider && cfg.provider.name), enabledMethods: enabled };
 }
 
 export async function stats(env, days) {
@@ -119,7 +119,7 @@ export async function action(env, staff, body) {
   if (act === 'add_note') { await audit(env, staff, target, payment, 'admin_note', { note: note(body.note) }); return { ok: true }; }
 
   if (act === 'verify_payment') {                                // read-only: asks the provider what it says
-    const ad = adapterFor(payment.provider), cfg = configuredProvider({ ...env, PAYMENT_PROVIDER: payment.provider });
+    const ad = adapterFor(payment.provider), cfg = configuredProvider(env, undefined, payment.provider);
     if (!ad || !cfg.provider) throw new Fail(503, 'The payment provider is not configured.');
     let r; try { r = await ad.getPaymentStatus(env, { providerPaymentId: payment.provider_payment_id, paymentId: payment.id, amount: Number(payment.amount), currency: payment.currency, formatted: ad.formatAmount(Number(payment.amount), payment.currency) }); } catch (e) { r = { status: 'unknown' }; }
     await audit(env, staff, target, payment, 'admin_verify_payment', { providerSays: r.status, code: r.code || null });

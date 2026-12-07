@@ -1,10 +1,10 @@
 // Public (browser-safe) payment settings.  URL: /api/pay-config
-import { configuredProvider } from '../_lib/payments/index.js';
-import { feeConfig } from '../_lib/pricing.js';
+// Lists the payment methods enabled on the server. The browser can only choose among these.
+import { readyProviders } from '../_lib/payments/index.js';
 import { ledgerReady } from '../_lib/ledger.js';
 import { json } from '../_lib/http.js';
 export async function onRequest({ env }) {
-  const cfg = configuredProvider(env);
-  const ready = !!cfg.provider && ledgerReady(env);
-  return json(200, { provider: ready ? { name: cfg.provider.name, mode: cfg.provider.mode, label: cfg.provider.label, ...cfg.provider.publicConfig(env, cfg.provider.mode) } : null, fee: feeConfig(env) });
+  const list = ledgerReady(env) ? readyProviders(env) : [];
+  const providers = list.map((p) => ({ name: p.name, mode: p.mode, label: p.label, ...p.publicConfig(env, p.mode) }));
+  return json(200, { providers, provider: providers[0] || null });
 }
