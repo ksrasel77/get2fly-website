@@ -1166,6 +1166,19 @@
     .foot-copy a { color: #93c5fd; text-decoration: none; white-space: nowrap; }
     .foot-copy a:hover { color: #fff; }
     .text-center { text-align: center; }
+    .pay-badges { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; margin: 4px 0 18px; }
+    .pay-lbl { color: #94a3b8; font-size: 0.8rem; margin-right: 4px; }
+    .pay-badge { width: 52px; height: 32px; border-radius: 5px; display: block; }
+    .airline-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-bottom: 18px; }
+    @media (min-width: 560px) { .airline-grid { grid-template-columns: repeat(3, 1fr); } }
+    @media (min-width: 900px) { .airline-grid { grid-template-columns: repeat(4, 1fr); gap: 16px; } }
+    .airline-tile { background: #fff; border: 1px solid var(--border-color, #e2e8f0); border-radius: 14px; height: 78px; display: flex; align-items: center; justify-content: center; padding: 12px 16px; transition: box-shadow .2s, transform .2s; }
+    .airline-tile:hover { box-shadow: 0 8px 22px rgba(11, 37, 69, .1); transform: translateY(-2px); }
+    .airline-tile img { max-width: 100%; max-height: 44px; width: auto; height: auto; object-fit: contain; display: block; }
+    .airline-tile span { font-weight: 700; color: var(--text-main, #0B2545); font-size: .95rem; }
+    .airline-note { font-size: .78rem; color: var(--text-muted); max-width: 760px; margin: 0 auto; }
+    .co-gate { text-align: center; color: var(--text-muted); font-size: .92rem; padding: 12px 4px; }
+    .co-pay[data-co] { cursor: pointer; }
 
     @media(min-width:768px) {
       .foot-grid { grid-template-columns: 2fr 1fr 1fr; }
@@ -1239,6 +1252,7 @@
     .rp-chips{display:flex;gap:8px;overflow-x:auto;padding:12px 0;scrollbar-width:none}
     .rp-chip{flex:0 0 auto;border:1.5px solid var(--border-color);background:#fff;border-radius:22px;padding:9px 14px;font-weight:700;font-size:.85rem;cursor:pointer;white-space:nowrap;color:var(--brand-dark)}
     .rp-chip.on{background:#e8f3ff;border-color:var(--brand-blue);color:var(--brand-blue)}
+    .rp-fee-note{color:var(--text-muted);font-size:.78rem;margin:-6px 2px 12px}
     .rp-count{color:var(--text-muted);font-size:.85rem;margin:2px 2px 10px}.rp-test{color:#9a3412;font-weight:700}
     .rp-card{background:#fff;border:1px solid var(--border-color);border-radius:16px;padding:14px;margin-bottom:12px;box-shadow:0 2px 10px rgba(11,37,69,.05)}
     .rp-air{display:flex;align-items:center;gap:10px;margin-bottom:6px}.rp-air img{width:30px;height:30px;object-fit:contain}
@@ -1373,7 +1387,7 @@
   <!-- Top Navigation Header -->
   <header class="navbar">
     <div class="nav-container">
-      <a href="#" class="brand-logo" aria-label="Get2Fly home"><img src="logo.png" alt="Get2Fly: Flights, Hotels, Worldwide" class="brand-img"></a>
+      <a href="#" class="brand-logo" aria-label="Get2Fly home"><img src="logo.png" alt="Get2Fly: Flights, Worldwide" class="brand-img"></a>
       
       <div class="nav-right-group">
         <!-- Expanded Multi-Region Global Currency Dropdown -->
@@ -1438,7 +1452,7 @@
           <a href="#why-us">Why Us</a>
           <a href="#how">How It Works</a>
           <a href="#faq">FAQ</a>
-          <a href="#contact">Contact</a>
+          <a href="contact.html">Contact</a>
         </nav>
       </div>
     </div>
@@ -1694,18 +1708,18 @@
       <details><summary>How do I book a ticket?</summary><p>Search your route, choose a fare, enter passenger details exactly as shown on the passport, and complete payment.</p></details>
       <details><summary>When will I receive my ticket?</summary><p>You will receive a booking confirmation by email after payment. Timing depends on the airline.</p></details>
       <details><summary>Can I change or cancel my booking?</summary><p>Changes and refunds follow the airline's fare rules. Contact us as early as possible and we will help.</p></details>
-      <details><summary>Which payment methods do you accept?</summary><p>Payment options will be listed at checkout. Contact us if you need help paying.</p></details>
+      <details><summary>Which payment methods do you accept?</summary><p>We accept Visa, Mastercard and American Express cards. The payment options available for your booking are shown at checkout, and your bank may ask you to confirm the payment with 3D Secure. Contact us if you need help paying.</p></details>
       <details><summary>Is my personal information safe?</summary><p>We only use your details to complete your booking. See our Privacy Policy for more.</p></details>
     </div>
   </section>
 
-  <!-- Contact Section -->
-  <section class="sec" id="contact">
-    <div class="container narrow text-center">
-      <h3 class="section-heading">Need Help? Talk to Us</h3>
-      <p style="color:var(--text-muted);margin-bottom:16px;">Questions about a fare or an existing booking? We reply as quickly as we can.</p>
-      <a class="contact-btn" href="#" data-wa="general"><i class="fa-brands fa-whatsapp"></i> WhatsApp</a>
-      <a class="contact-btn alt" href="mailto:info@get2fly.com"><i class="fa-solid fa-envelope"></i> info@get2fly.com</a>
+  <!-- Popular Airlines -->
+  <section class="sec" id="airlines">
+    <div class="container text-center">
+      <h3 class="section-heading">Popular Airlines</h3>
+      <p style="color:var(--text-muted);margin-bottom:22px;">Compare fares on leading airlines across the Middle East, Asia and Europe.</p>
+      <div class="airline-grid" id="airline-grid" aria-label="Popular airlines"></div>
+      <p class="airline-note">Airline names and logos are trademarks of their respective owners. Get2Fly is an independent travel agency and is not affiliated with or endorsed by these airlines. Which airlines are offered depends on your route and travel dates.</p>
     </div>
   </section>
 
@@ -1823,6 +1837,7 @@
     <div id="rp-results" class="rp-wrap" hidden>
       <div class="rp-chips" id="rp-chips"></div>
       <div class="rp-count" id="rp-count"></div>
+      <p class="rp-fee-note">Fares shown are the airline’s price including taxes. Get2Fly’s service fee is added and itemized before you pay.</p>
       <div id="rp-list"></div>
     </div>
     <div id="rp-error" class="rp-wrap" hidden>
@@ -1916,8 +1931,14 @@
     <div class="container">
       <div class="foot-grid">
         <div><div class="foot-logo">Get<span style="color:#FF8A00">2</span>Fly</div><p>Get to fly for less.</p></div>
-        <div><b>Company</b><a href="#why-us">Why Us</a><a href="#how">How It Works</a><a href="#faq">FAQ</a><a href="#contact">Contact</a></div>
+        <div><b>Company</b><a href="about.html">About Us</a><a href="#why-us">Why Us</a><a href="#how">How It Works</a><a href="#faq">FAQ</a><a href="contact.html">Contact</a></div>
         <div><b>Legal</b><a href="terms.html">Terms &amp; Conditions</a><a href="privacy.html">Privacy Policy</a><a href="refund.html">Refund Policy</a></div>
+      </div>
+      <div class="pay-badges" aria-label="Accepted payment cards">
+        <span class="pay-lbl">We accept</span>
+        <svg class="pay-badge" viewBox="0 0 52 32" role="img" aria-label="Visa"><rect width="52" height="32" rx="5" fill="#fff"/><text x="26" y="22" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="15" font-weight="800" font-style="italic" fill="#1A1F71">VISA</text></svg>
+        <svg class="pay-badge" viewBox="0 0 52 32" role="img" aria-label="Mastercard"><rect width="52" height="32" rx="5" fill="#fff"/><circle cx="20" cy="16" r="9" fill="#EB001B"/><circle cx="32" cy="16" r="9" fill="#F79E1B"/><path d="M26 8.9a9 9 0 0 1 0 14.2 9 9 0 0 1 0-14.2z" fill="#FF5F00"/></svg>
+        <svg class="pay-badge" viewBox="0 0 52 32" role="img" aria-label="American Express"><rect width="52" height="32" rx="5" fill="#2E77BB"/><text x="26" y="20" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9.5" font-weight="800" fill="#fff" letter-spacing=".4">AMEX</text></svg>
       </div>
       <div class="text-center foot-copy">
         <p>&copy; 2026 Get2Fly LLC. All rights reserved.</p>
@@ -1929,6 +1950,19 @@
 
   <script>
     document.addEventListener('DOMContentLoaded', function() {
+
+      // --- POPULAR AIRLINES (edit this list: IATA code + name) ---
+      (function () {
+        var grid = document.getElementById('airline-grid'); if (!grid) return;
+        [['GF', 'Gulf Air'], ['EK', 'Emirates'], ['QR', 'Qatar Airways'], ['EY', 'Etihad Airways'], ['SV', 'Saudia'], ['FZ', 'flydubai'],
+         ['G9', 'Air Arabia'], ['WY', 'Oman Air'], ['BG', 'Biman Bangladesh Airlines'], ['AI', 'Air India'], ['TK', 'Turkish Airlines'], ['SQ', 'Singapore Airlines']].forEach(function (a) {
+          var tile = document.createElement('div'); tile.className = 'airline-tile';
+          var img = new Image(); img.loading = 'lazy'; img.decoding = 'async'; img.alt = a[1]; img.title = a[1];
+          img.src = 'https://assets.duffel.com/img/airlines/for-light-background/full-color-lockup/' + a[0] + '.svg';
+          img.onerror = function () { var t = document.createElement('span'); t.textContent = a[1]; tile.textContent = ''; tile.appendChild(t); };
+          tile.appendChild(img); grid.appendChild(tile);
+        });
+      })();
 
       // --- SUPABASE AUTHENTICATION INTEGRATION ---
       // Replace these placeholders with your actual project details from Supabase Dashboard -> Settings -> API
@@ -2355,7 +2389,7 @@ async function verifyOtpCode(email, otpToken, type = 'signup') {
         const pax = [];
         for (let i = 1; i <= searchState.adults; i++) pax.push(blankPax('adult', i));
         for (let i = 1; i <= searchState.children; i++) pax.push(blankPax('child', i));
-        return { offer: o, step: 1, pax, contact: { email: currentUser ? currentUser.email : '', dial: '973', phone: '' }, agree: false, err: '', busy: false, result: null, paymentId: null, idem: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2)).replace(/-/g, '') };
+        return { offer: o, step: 1, pax, contact: { email: currentUser ? currentUser.email : '', dial: '973', phone: '' }, agree: false, quote: null, quoteErr: '', quoteLoading: false, provider: null, err: '', busy: false, result: null, paymentId: null, idem: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2)).replace(/-/g, '') };
       }
       const shiftYears = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setFullYear(x.getFullYear() + n); return x.toISOString().slice(0, 10); };
       const yearsAt = (dob, day) => { const a = new Date(dob), b = new Date(day); let y = b.getFullYear() - a.getFullYear(); if (b.getMonth() < a.getMonth() || (b.getMonth() === a.getMonth() && b.getDate() < a.getDate())) y--; return y; };
@@ -2385,14 +2419,32 @@ async function verifyOtpCode(email, otpToken, type = 'signup') {
           <label class="co-check"><input type="checkbox" data-i="${i}" data-k="save" ${p.save ? 'checked' : ''}><span>Add to traveler list</span></label>
           </div></details>`;
       }
+      function coQuoteHtml() {
+        const q = CO.quote;
+        if (CO.quoteErr) return `<div class="co-card"><h3>Price details</h3><p class="co-err" style="margin:0 0 10px">${esc(CO.quoteErr)}</p><button type="button" class="rp-ghost" style="margin:0 8px 0 0" data-co="requote">Try again</button><button type="button" class="rp-ghost" style="margin:0" data-co="home">Search again</button></div>`;
+        if (!q) return '<div class="co-card"><h3>Price details</h3><p class="co-gate">Confirming the latest price…</p></div>';
+        const P = q.price, C = q.conditions, fmt = v => esc(money(v, q.currency)), tr = `${q.travelers} traveler${q.travelers > 1 ? 's' : ''}`;
+        const line = (a, b, strong) => `<div class="co-line"><span>${strong ? '<b>' + a + '</b>' : a}</span><b>${b}</b></div>`;
+        const rule = (name, r) => `<div class="co-line"><span>${name}</span><b>${!r ? 'Not provided by the airline' : !r.allowed ? 'Not allowed' : 'Allowed · ' + (r.penaltyAmount ? 'airline fee ' + esc(money(r.penaltyAmount, r.penaltyCurrency || q.currency)) : 'no airline fee')}</b></div>`;
+        return `<div class="co-card"><h3>Price details</h3>
+            ${P.baseFare != null ? line(`Base fare · ${tr}`, fmt(P.baseFare)) + line('Airline taxes &amp; carrier surcharges', fmt(P.taxes)) : line(`Airline fare incl. taxes &amp; carrier surcharges · ${tr}`, fmt(P.supplierTotal))}
+            ${line('Get2Fly booking / service fee', fmt(P.serviceFee))}
+            ${line('Total payable', fmt(P.total), true)}
+            <p style="font-size:.78rem;color:var(--text-muted);margin-top:8px">All amounts are in ${esc(q.currency)}. The service fee is shown separately and is non-refundable once the ticket is issued (see our Refund Policy).</p>
+            ${lastLive ? '' : '<p class="co-err" style="margin:10px 0 0">Test mode: this creates a test booking only. No real ticket is issued.</p>'}</div>
+          <div class="co-card"><h3>Airline fare rules &amp; baggage</h3>
+            ${rule('Changes before departure', C && C.change)}${rule('Refund before departure', C && C.refund)}
+            ${q.baggage.map(b => `<div class="co-line"><span>Baggage · ${esc(b.from)} → ${esc(b.to)}</span><b>${b.checked ? b.checked + ' × checked bag' : 'No checked bag'} · ${b.carryOn ? b.carryOn + ' × cabin bag' : 'cabin bag: ask the airline'}</b></div>`).join('')}
+            <p style="font-size:.78rem;color:var(--text-muted);margin-top:8px">These are the operating airline’s conditions for this fare. Airline penalties and any fare difference apply in addition to our service fee. See our <a href="refund.html" target="_blank" rel="noopener">Refund &amp; Cancellation Policy</a>.</p></div>`;
+      }
       function coRender() {
         const o = CO.offer, n = CO.pax.length, amt = parseFloat(o.price), c = CO.contact;
         document.getElementById('co-title').textContent = ['', 'Traveler Details', 'Review and Confirm', 'Booking Confirmed'][CO.step];
         document.getElementById('co-foot').hidden = CO.step === 3;
-        const fee = coFee(o, n);
-        document.getElementById('co-total').innerHTML = `<small>Total · ${n} traveler${n > 1 ? 's' : ''}, ${fee > 0 ? 'incl. service fee' : 'taxes included'}</small><b>${esc(money(amt + fee, o.currency))}</b>`;
-        coNext.hidden = CO.step === 2 && !(payCfg.provider && payCfg.provider.flow === 'none');
-        coNext.disabled = CO.busy; coNext.textContent = CO.step === 1 ? 'Continue →' : CO.busy ? 'Booking…' : 'Confirm test booking';
+        const q = CO.quote, prov = coActiveProvider(), canPay = !!(q && !CO.quoteErr && CO.agree && prov && !CO.busy);
+        document.getElementById('co-total').innerHTML = q ? `<small>Total payable · ${n} traveler${n > 1 ? 's' : ''}, taxes and service fee included</small><b>${esc(money(q.price.total, q.currency))}</b>` : `<small>Total payable · ${n} traveler${n > 1 ? 's' : ''}</small><b style="font-size:1rem">${CO.quoteLoading ? 'Updating…' : 'Shown at review'}</b>`;
+        coNext.hidden = CO.step === 2 && !(prov && prov.flow === 'none');
+        coNext.disabled = CO.busy || (CO.step === 2 && !canPay); coNext.textContent = CO.step === 1 ? 'Continue →' : CO.busy ? 'Booking…' : 'Confirm test booking';
         const err = CO.err ? `<div class="co-err">${esc(CO.err)}${CO.debug ? `<br><small class="mono" style="word-break:break-all">Troubleshooting: ${esc(CO.debug)}</small>` : ''}</div>` : '';
         if (CO.step === 1) {
           const two = o.slices.length > 1;
@@ -2407,19 +2459,23 @@ async function verifyOtpCode(email, otpToken, type = 'signup') {
             ${CO.pax.map(paxCard).join('')}
             <div class="co-card">${bagBox(o)}</div></form>`;
         } else if (CO.step === 2) {
-          coBody.innerHTML = `${err}<div class="co-card"><h3>Your flight</h3>${coSlices(o)}${bagBox(o)}</div>
+          const provs = coProviders();
+          let pay = '';
+          if (!prov) pay = '<p class="co-err" style="margin:12px 0 0">Online payment is not available right now, so booking online is not possible. Please contact us on WhatsApp.</p>';
+          else if (!CO.agree) pay = '<p class="co-gate">Please tick the box above to continue to payment.</p>';
+          else if (!q) pay = `<p class="co-gate">${CO.quoteErr ? 'We could not confirm the price. Please try again.' : 'Confirming the latest price…'}</p>`;
+          else if (prov.flow === 'paypal-buttons') pay = `<div id="paypal-box" style="margin-top:12px">${CO.busy ? '<p class="co-gate">Processing your booking… please do not close this page.</p>' : '<p class="co-gate">Loading payment options…</p>'}</div>${prov.mode === 'live' ? '' : '<p style="font-size:.78rem;color:var(--text-muted);margin-top:8px;text-align:center">Sandbox: PayPal test mode, no real money is used.</p>'}`;
+          else if (prov.flow === 'duffel-payments') pay = `<div id="duffel-box" style="margin-top:12px">${CO.busy ? '<p class="co-gate">Processing your booking… please do not close this page.</p>' : '<p class="co-gate">Preparing the secure card form…</p>'}</div><p id="duffel-msg" class="co-err" style="margin:8px 0 0"></p>${prov.mode === 'live' ? '' : '<p style="font-size:.78rem;color:var(--text-muted);margin-top:8px;text-align:center">Test mode: use Duffel test cards. No real money is used.</p>'}`;
+          else if (prov.flow === 'none') pay = '<p class="co-gate">Test mode: no real money is used. Use the button below to create a test booking.</p>';
+          coBody.innerHTML = `${err}<div class="co-card"><h3>Your flight</h3>${coSlices(o)}</div>
             <div class="co-card"><h3>Travelers</h3>${CO.pax.map(p => `<div class="co-line"><b>${esc(p.first)} ${esc(p.last)}</b><span>${p.type === 'adult' ? 'Adult' : 'Child'} · ${esc(p.dob)}</span></div>`).join('')}</div>
             <div class="co-card"><h3>Contact</h3><div class="co-line"><span>E-mail</span><b>${esc(c.email)}</b></div><div class="co-line"><span>Mobile</span><b>+${esc(c.dial)} ${esc(c.phone)}</b></div></div>
-            <div class="co-card"><h3>Price</h3><div class="co-line"><span>Fare · ${n} traveler${n > 1 ? 's' : ''}, taxes included</span><b>${esc(money(amt, o.currency))}</b></div>
-              ${fee > 0 ? `<div class="co-line"><span>Service fee</span><b>${esc(money(fee, o.currency))}</b></div><div class="co-line"><span><b>Total to pay</b></span><b>${esc(money(amt + fee, o.currency))}</b></div>` : ''}
-              ${lastLive ? '' : '<p class="co-err" style="margin:10px 0 0">Test mode: this creates a test booking only. No real ticket is issued.</p>'}</div>
-            <label class="co-check" style="padding:0 4px"><input type="checkbox" id="co-agree" ${CO.agree ? 'checked' : ''}><span>I agree to the <a href="terms.html" target="_blank" rel="noopener">Terms &amp; Conditions</a>, <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a> and <a href="refund.html" target="_blank" rel="noopener">Refund Policy</a>.</span></label>
+            ${coQuoteHtml()}
+            <label class="co-check" style="padding:0 4px"><input type="checkbox" id="co-agree" ${CO.agree ? 'checked' : ''} ${q ? '' : 'disabled'}><span>I have read and agree to Get2Fly’s <a href="terms.html" target="_blank" rel="noopener">Terms &amp; Conditions</a>, <a href="refund.html" target="_blank" rel="noopener">Refund &amp; Cancellation Policy</a>, and the operating airline’s Fare Rules.</span></label>
+            <p style="font-size:.78rem;color:var(--text-muted);padding:4px 4px 0">Your personal data is handled as described in our <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</p>
             <div class="co-card" style="margin-top:14px"><h3>Payment method</h3>
-              ${payCfg.provider ? `<div class="co-pay on"><span><b>${esc(payCfg.provider.label)}</b><small>${payCfg.provider.flow === 'none' ? 'Test mode: no real money is used' : 'Pay securely'}</small></span><i>●</i></div>` : '<div class="co-pay off"><span><b>No payment method connected</b><small>Online payment is not available right now</small></span></div>'}
-              <div class="co-pay off"><span><b>BenefitPay</b><small>Coming soon</small></span></div>
-              <div class="co-pay off"><span><b>Credit or debit card</b><small>Coming soon</small></span></div>
-              ${payCfg.provider && payCfg.provider.flow === 'paypal-buttons' ? `<div id="paypal-box" style="margin-top:12px">${CO.busy ? '<p style="text-align:center;color:var(--text-muted)">Processing your booking… please do not close this page.</p>' : '<p style="text-align:center;color:var(--text-muted)">Loading payment options…</p>'}</div>${payCfg.provider.mode === 'live' ? '' : '<p style="font-size:.78rem;color:var(--text-muted);margin-top:8px;text-align:center">Sandbox: PayPal test mode, no real money is used.</p>'}` : ''}
-              ${!payCfg.provider ? '<p class="co-err" style="margin:12px 0 0">Online payment is not connected, so booking is not available right now. Please contact us on WhatsApp.</p>' : ''}</div>`;
+              ${provs.map(x => `<div class="co-pay ${prov && x.name === prov.name ? 'on' : ''}" ${provs.length > 1 ? `data-co="method" data-name="${esc(x.name)}" role="button" tabindex="0"` : ''}><span><b>${esc(x.label)}</b><small>${x.flow === 'none' ? 'Test mode: no real money is used' : 'Secure payment'}</small></span><i>${prov && x.name === prov.name ? '●' : ''}</i></div>`).join('')}
+              ${pay}</div>`;
         } else {
           const r = CO.result || {};
           coBody.innerHTML = (r.status && r.status !== 'confirmed') ? pendingCard(r) : `<div class="co-ok"><div class="tick"><i class="fa-solid fa-check"></i></div><h2>${r.liveMode ? 'Booking confirmed' : 'Test booking created'}</h2>
@@ -2431,7 +2487,7 @@ async function verifyOtpCode(email, otpToken, type = 'signup') {
             <button type="button" class="rp-ghost" style="width:100%;margin:0" data-co="home">Back to home</button></div>`;
         }
         coEl.scrollTop = 0;
-        if (CO.step === 2 && payCfg.provider && payCfg.provider.flow === 'paypal-buttons' && !CO.busy) mountPay();
+        if (CO.step === 2 && canPay) { if (prov.flow === 'paypal-buttons') mountPay(); else if (prov.flow === 'duffel-payments') mountDuffel(); }
       }
       const coBad = (el, msg) => { if (el) { el.setCustomValidity(msg); el.reportValidity(); } return false; };
       function coValidate() {
@@ -2450,7 +2506,7 @@ async function verifyOtpCode(email, otpToken, type = 'signup') {
       coBody.addEventListener('input', e => {
         const t = e.target; t.setCustomValidity && t.setCustomValidity('');
         if (t.dataset.c) { CO.contact[t.dataset.c] = t.value; if (t.dataset.c === 'dial') CO.contact.iso = t.selectedOptions[0].textContent.trim().split(' ').pop(); return; }
-        if (t.id === 'co-agree') { CO.agree = t.checked; return; }
+        if (t.id === 'co-agree') { CO.agree = t.checked; CO.err = ''; coRenderKeep(); return; }
         const i = t.dataset.i, k = t.dataset.k; if (i === undefined) return;
         const p = CO.pax[+i];
         if (k === 'saved') {
@@ -2464,13 +2520,31 @@ async function verifyOtpCode(email, otpToken, type = 'signup') {
         const b = e.target.closest('[data-co]'); if (!b) return; e.preventDefault();
         if (b.dataset.co === 'login') openLogin();
         else if (b.dataset.co === 'home') coDone();
-        else if (b.dataset.co === 'retry') { CO.idem = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2)).replace(/-/g, ''); CO.paymentId = null; CO.result = null; CO.step = 2; CO.err = ''; coRender(); }
+        else if (b.dataset.co === 'requote') coLoadQuote();
+        else if (b.dataset.co === 'method') { if (b.dataset.name !== (coActiveProvider() || {}).name) coSelectMethod(b.dataset.name); }
+        else if (b.dataset.co === 'retry') { CO.idem = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2)).replace(/-/g, ''); CO.paymentId = null; CO.result = null; CO.step = 2; CO.agree = false; CO.err = ''; coRender(); coLoadQuote(); }
         else if (b.dataset.co === 'bookings') { coDone(); setTimeout(() => { stack = []; openScreen('bookings'); }, 150); }
       });
       // ---- Payment (provider independent). The browser sends only the internal payment id; the server verifies everything. ----
-      let payCfg = { provider: null, fee: { fixed: 0, percent: 0 } };
-      fetch('/api/pay-config').then(r => r.json()).then(c => { payCfg = c; if (coOpen && CO) { const y = coEl.scrollTop; coRender(); coEl.scrollTop = y; } }).catch(() => {});
-      const coFee = (o, n) => Math.round((payCfg.fee.fixed * n + parseFloat(o.price) * payCfg.fee.percent / 100) * 100) / 100;
+      let payCfg = { providers: [], provider: null };
+      const coRenderKeep = () => { const y = coEl.scrollTop; coRender(); coEl.scrollTop = y; };
+      const coProviders = () => payCfg.providers || [];
+      const coActiveProvider = () => { const l = coProviders(); return (CO && l.find(x => x.name === CO.provider)) || l[0] || null; };
+      fetch('/api/pay-config').then(r => r.json()).then(c => { payCfg = c; if (coOpen && CO && CO.step <= 2) { if (!CO.quote && !CO.quoteLoading) coLoadQuote(); else coRenderKeep(); } }).catch(() => {});
+      const coNewKey = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2)).replace(/-/g, '').slice(0, 24);
+      const hash8 = t => { let h = 0x811c9dc5; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(16).padStart(8, '0'); };
+      // The server asks for the exact price the customer saw. Prices, markups and fare rules always come from /api/quote, never from this page.
+      let quoteSeq = 0;
+      async function coLoadQuote() {
+        if (!CO) return; const my = ++quoteSeq, prov = coActiveProvider(); CO.quote = null; CO.quoteErr = ''; CO.quoteLoading = true; if (coOpen) coRenderKeep();
+        try {
+          const r = await fetch('/api/quote', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ offerId: CO.offer.id, provider: prov ? prov.name : undefined }) });
+          const d = await r.json().catch(() => ({})); if (my !== quoteSeq) return;
+          if (!r.ok) CO.quoteErr = d.error || 'We could not confirm the latest price.'; else { CO.quote = d; CO.provider = d.provider; }
+        } catch (e) { if (my !== quoteSeq) return; CO.quoteErr = 'Network problem: we could not confirm the latest price. Please try again.'; }
+        CO.quoteLoading = false; if (coOpen && CO.step <= 2) coRenderKeep();
+      }
+      function coSelectMethod(name) { CO.provider = name; CO.paymentId = null; CO.idem = coNewKey(); CO.agree = false; CO.err = ''; coLoadQuote(); }   // a different method can have a different fee, so the customer confirms again
       let ppCur = '';
       function ensurePaypal(cur) {
         return new Promise((resolve, reject) => {
@@ -2482,14 +2556,23 @@ async function verifyOtpCode(email, otpToken, type = 'signup') {
           document.head.appendChild(sc);
         });
       }
-      const coPayload = () => { const c = CO.contact; return { offerId: CO.offer.id, idempotencyKey: CO.idem,
+      const coPayloadBody = () => { const c = CO.contact, pv = coActiveProvider(); return { offerId: CO.offer.id, provider: pv ? pv.name : undefined,
         contact: { email: c.email.trim(), phone: '+' + c.dial + c.phone.replace(/\D/g, '').replace(/^0+/, '') },
         passengers: CO.pax.map(p => ({ type: p.type, title: p.title, gender: p.gender, firstName: p.first.trim(), lastName: p.last.trim(), bornOn: p.dob,
           passport: p.passNo ? { number: p.passNo.trim().toUpperCase(), expires: p.passExp, country: p.nat } : null })) }; };
-      async function coStartPayment() {
+      // The checkout key changes whenever the traveler details or the payment method change, so an old saved order is never reused by mistake.
+      const coKey = () => { const b = coPayloadBody(); return (CO.idem || '').slice(0, 24) + hash8(JSON.stringify([b.offerId, b.provider, b.contact, b.passengers])); };
+      const coPayload = () => ({ ...coPayloadBody(), idempotencyKey: coKey(), quotedTotal: CO.quote ? CO.quote.price.total : undefined });
+      async function coStartPayment(retried) {
+        if (!CO.quote) { const e = new Error('Please wait while we confirm the latest price.'); e.handled = true; throw e; }
         const r = await fetch('/api/pay-create', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(coPayload()) });
         const d = await r.json().catch(() => ({}));
         CO.debug = d.debug ? JSON.stringify(d.debug) : '';   // only present while DEBUG_PAYMENTS is on in Cloudflare
+        if (r.status === 409 && d.code === 'details_changed' && !retried) { CO.idem = coNewKey(); return coStartPayment(true); }
+        if (r.status === 409 && d.code === 'price_changed') {   // the customer must see and accept the new price before paying
+          CO.agree = false; CO.err = `The price changed to ${money(d.newTotal, CO.quote.currency)}. Please check the new total and confirm again.`; coLoadQuote();
+          const e = new Error(CO.err); e.handled = true; throw e;
+        }
         if (!r.ok || !d.paymentId) { const e = new Error(d.error || 'We could not start the payment.'); e.info = d; throw e; }
         CO.paymentId = d.paymentId;
         try { sessionStorage.setItem('g2f_pending', JSON.stringify({ paymentId: d.paymentId, orderRef: d.orderRef, t: Date.now() })); } catch (e) { /* private mode */ }
@@ -2502,13 +2585,29 @@ async function verifyOtpCode(email, otpToken, type = 'signup') {
           const box2 = document.getElementById('paypal-box'); if (!box2 || CO.step !== 2) return; box2.innerHTML = '';
           window.paypal.Buttons({
             style: { layout: 'vertical', shape: 'pill', label: 'pay' },
-            onClick: (d, a) => { if (CO.agree) return a.resolve(); CO.err = 'Please accept the Terms and Privacy Policy to continue.'; const y = coEl.scrollTop; coRender(); coEl.scrollTop = y; return a.reject(); },
+            onClick: (d, a) => { if (CO.agree && CO.quote) return a.resolve(); CO.err = 'Please tick the agreement box to continue.'; coRenderKeep(); return a.reject(); },
             createOrder: async () => (await coStartPayment()).clientPayload.orderId,
             onApprove: () => coComplete(),
             onCancel: () => { CO.err = 'Payment was cancelled. You have not been charged.'; coRender(); },
-            onError: err => { CO.err = (err && err.message && err.message.length < 160) ? err.message : 'The payment could not be completed. You have not been charged.'; CO.busy = false; coRender(); }
+            onError: err => { if (!(err && err.handled)) CO.err = (err && err.message && err.message.length < 160) ? err.message : 'The payment could not be completed. You have not been charged.'; CO.busy = false; coRender(); }
           }).render('#paypal-box');
         } catch (e) { box.innerHTML = '<p class="co-err">The payment options could not load. Please refresh the page and try again.</p>'; }
+      }
+      function coLoadScript(src) { return new Promise((ok, no) => { if (document.querySelector('script[data-src="' + src + '"]')) return ok(); const t = document.createElement('script'); t.src = src; t.dataset.src = src; t.onload = ok; t.onerror = () => no(new Error('component')); document.head.appendChild(t); }); }
+      // Duffel Payments: the server creates the payment first, then Duffel's own secure form (cards + 3D Secure) is shown. Card numbers never touch our server.
+      async function mountDuffel() {
+        const box = document.getElementById('duffel-box'); if (!box || box.dataset.started) return; box.dataset.started = '1';
+        const prov = coActiveProvider();
+        try {
+          const d = await coStartPayment(), token = d.clientPayload && d.clientPayload.clientToken; if (!token) throw new Error('token');
+          await coLoadScript(prov.componentUrl);
+          const box2 = document.getElementById('duffel-box'); if (!box2 || CO.step !== 2 || !CO.agree) return;
+          box2.innerHTML = ''; const el = document.createElement('duffel-payments'); box2.appendChild(el);
+          if (typeof el.render !== 'function') throw new Error('component');
+          el.render({ paymentIntentClientToken: token });
+          el.addEventListener('onSuccessfulPayment', () => coComplete());
+          el.addEventListener('onFailedPayment', ev => { const m = ev && ev.detail && (ev.detail.message || (ev.detail.error && ev.detail.error.message)), n = document.getElementById('duffel-msg'); if (n) n.textContent = m ? String(m).slice(0, 160) : 'The payment did not go through. You have not been charged. Please check your card details and try again.'; });
+        } catch (e) { if (e && e.handled) return; const b = document.getElementById('duffel-box'); if (b) b.innerHTML = '<p class="co-err">' + esc(e && e.message && !/^(component|token)$/.test(e.message) ? e.message : 'The card form could not load. Please refresh the page and try again.') + '</p>'; }
       }
       // Asks the server to verify the payment and book. Safe to repeat: the server never charges or books twice.
       async function coComplete() {
@@ -2547,11 +2646,11 @@ async function verifyOtpCode(email, otpToken, type = 'signup') {
           <button type="button" class="rp-ghost" style="width:100%;margin:0" data-co="home">Back to home</button></div>`;
       };
       coNext.addEventListener('click', async () => {
-        if (CO.step === 1) { CO.err = ''; if (coValidate()) { CO.step = 2; coRender(); } return; }
-        if (!payCfg.provider || payCfg.provider.flow !== 'none') return;          // card / PayPal buttons are inside the payment box
-        if (!CO.agree) { CO.err = 'Please accept the Terms and Privacy Policy to continue.'; coRender(); return; }
+        if (CO.step === 1) { CO.err = ''; if (coValidate()) { CO.step = 2; CO.agree = false; coRender(); coLoadQuote(); } return; }
+        const prov = coActiveProvider(); if (!prov || prov.flow !== 'none') return;          // card / PayPal forms are inside the payment box
+        if (!CO.agree || !CO.quote) { CO.err = 'Please tick the agreement box to continue.'; coRender(); return; }
         CO.busy = true; CO.err = ''; coRender();
-        try { await coStartPayment(); } catch (err) { CO.busy = false; CO.err = err.message; coRender(); return; }
+        try { await coStartPayment(); } catch (err) { CO.busy = false; if (!(err && err.handled)) CO.err = err.message; coRender(); return; }
         await coComplete();
       });
       // If the page was refreshed or closed during payment, check what happened (the server decides; the page only displays it).
@@ -2577,6 +2676,7 @@ async function verifyOtpCode(email, otpToken, type = 'signup') {
         coOpen = true; coEl.hidden = false;
         if (location.hash !== '#checkout') history.pushState({ co: 1 }, '', '#checkout');
         coRender();
+        if (!CO.quote && !CO.quoteLoading) coLoadQuote();
       };
       document.getElementById('co-back').addEventListener('click', () => {
         if (CO.step === 2) { CO.step = 1; CO.err = ''; coRender(); }
@@ -2763,7 +2863,6 @@ async function verifyOtpCode(email, otpToken, type = 'signup') {
         document.getElementById('dest-airport-display').textContent=`${d.iata}, ${d.airport}`;
       }
       const INFO={
-        about:['About Get2Fly','Get2Fly helps budget travelers find low-cost flights and book with simple, friendly support. Get to fly for less.'],
         blogs:['Blogs','Travel tips and fare-saving guides are coming soon.'],
         rewards:['Rewards','A rewards program is coming soon.'],
         privacy:['Privacy','Our Privacy Policy will be published here before launch.'],
@@ -2781,7 +2880,7 @@ async function verifyOtpCode(email, otpToken, type = 'signup') {
           <div class="av-sec">Settings</div>
           ${row('fa-language','Language','go:language','English')}${row('fa-globe','Country','go:country',LS('prefs',{}).country||'Not set')}${row('fa-money-bill-transfer','Currency','go:currency',selectedCurrency)}${row('fa-bell','Notification Settings','go:notify')}
           <div class="av-sec">Other</div>
-          ${row('fa-phone','Contact','link:contact')}${row('fa-circle-info','About Get2Fly','go:about')}${row('fa-circle-question','F.A.Q.','link:faq')}${row('fa-lock','Privacy','href:privacy.html')}${row('fa-file-lines','Terms and Conditions','href:terms.html')}${row('fa-rotate-left','Refund Policy','href:refund.html')}
+          ${row('fa-phone','Contact','href:contact.html')}${row('fa-circle-info','About Get2Fly','href:about.html')}${row('fa-circle-question','F.A.Q.','link:faq')}${row('fa-lock','Privacy','href:privacy.html')}${row('fa-file-lines','Terms and Conditions','href:terms.html')}${row('fa-rotate-left','Refund Policy','href:refund.html')}
           <div class="av-sec">About the app</div>
           ${row('fa-layer-group','App Version','','1.0.0')}${row('fa-pen-to-square','Share Your Feedback','go:feedback')}${u?row('fa-power-off','Sign out','signout'):''}`];},
         profile(){const p=LS('profile',{});
@@ -3020,7 +3119,7 @@ document.getElementById('ls-rback')?.addEventListener('click', () => {
           <button class="svc-btn" id="sv-go" type="submit">Check-in →</button><p class="svc-err" id="svc-err"></p></form>` +
           faq([['What is online check-in?', 'Online check-in lets you confirm your flight and get your boarding pass before you reach the airport. It is done on the airline\'s own website or app.'],
                ['How can I check in online?', 'Enter your details here. We will show your flight and take you to your airline\'s check-in page. Most airlines open check-in 24 to 48 hours before departure, but the time differs, so please check your airline\'s rules.']]) },
-        support: { title: 'Contact Support', render: () => `<div class="co-card" style="text-align:center"><h3 style="margin-bottom:4px">We are here 24/7</h3><p style="color:var(--text-muted);margin-bottom:16px">Choose how you would like to reach us.</p>
+        support: { title: 'Contact Support', render: () => `<div class="co-card" style="text-align:center"><h3 style="margin-bottom:4px">We are here every day</h3><p style="color:var(--text-muted);margin-bottom:16px">Daily, 9:00 AM &ndash; 10:00 PM (GMT+3). Choose how you would like to reach us.</p>
           <a class="svc-btn wa" href="${esc(waHref('Hello Get2Fly, I need some help.'))}" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i> WhatsApp us</a>
           <a class="svc-btn call" href="tel:${SUPPORT_PHONE}"><i class="fa-solid fa-phone"></i> Call +973 3757 6600</a>
           <a class="svc-btn mail" href="mailto:${SUPPORT_EMAIL}"><i class="fa-solid fa-envelope"></i> ${SUPPORT_EMAIL}</a></div>
