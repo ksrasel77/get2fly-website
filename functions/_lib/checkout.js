@@ -54,7 +54,9 @@ const money2 = (n) => (n == null ? null : two(n));
 // What the customer sees BEFORE paying: itemized price, the airline's fare rules and baggage. Everything is computed here, never in the browser.
 export async function buildQuote(env, body) {
   const offerId = String(body.offerId || ''); if (!offerId || offerId.length > 120) throw new Fail(400, 'Invalid request.');
-  const provider = pickProvider(env, body.provider), offer = await freshOffer(env, offerId), q = priced(env, provider, offer);
+  const provider = pickProvider(env, body.provider), offer = await freshOffer(env, offerId);
+  if (!provider.supportsCurrency(offer.currency)) throw new Fail(400, `Payments in ${offer.currency} are not supported for this fare.`, { code: 'currency_unsupported' });
+  const q = priced(env, provider, offer);
   return { offerId, provider: provider.name, currency: q.currency, travelers: offer.passengers.length, expiresAt: offer.expiresAt || null, airline: offer.airline, cabin: offer.cabinName || offer.cabin,
     price: { baseFare: money2(q.baseFare), taxes: money2(q.taxes), supplierTotal: two(q.supplier), serviceFee: two(q.serviceFee), total: two(q.total) },
     conditions: offer.conditions, baggage: offer.slices.map((x) => ({ from: x.from, to: x.to, checked: x.baggage.checked, carryOn: x.baggage.carryOn })) };
@@ -276,12 +278,28 @@ export async function applyWebhookEvent(env, providerName, e) {
   if (!payment) return { ignored: 'unknown payment' };
   switch (e.type) {
     case 'payment.failed': await L.cas(env, 'payments', payment.id, ['pending', 'processing', 'authorized'], { status: 'failed', failure_code: 'provider_denied' }); break;
+    case 'payment.cancelled':                                  // the provider cancelled the payment: nothing was charged
+      await L.cas(env, 'payments', payment.id, ['pending', 'processing', 'authorized'], { status: 'cancelled', failure_code: 'provider_cancelled' });
+      await L.cas(env, 'orders', order.id, ['pending'], { status: 'cancelled', last_error: 'payment cancelled' }); break;
+    case 'refund.failed': {                                    // a refund the provider could not complete: a person must look at it
+      const row = e.providerRefundId && await L.find(env, 'refunds', `payment_id=eq.${payment.id}&provider_refund_id=eq.${encodeURIComponent(e.providerRefundId)}`);
+      if (row) await L.cas(env, 'refunds', row.id, ['pending', 'completed'], { status: 'needs_review' });
+      await L.cas(env, 'payments', payment.id, ['paid', 'partially_refunded', 'refund_pending'], { status: 'needs_review', failure_code: 'refund_failed' }); break; }
+    case 'payment.paid':                                       // the customer paid but may have closed the page: finish the booking from the server (idempotent; the provider is asked again, the webhook is not trusted)
+      if (['pending', 'authorized'].includes(payment.status)) { try { await completeCheckout(env, { paymentId: payment.id }); } catch (er) { logErr({ event: 'webhook_completion_failed', orderRef: order.public_ref, code: er && (er.code || er.status) }); } }
+      break;
     case 'payment.reversed': case 'payment.disputed':          // chargeback or reversal: a person must review it
       await L.cas(env, 'payments', payment.id, ['paid', 'partially_refunded', 'refund_pending'], { status: 'needs_review', failure_code: e.type });
       await L.cas(env, 'orders', order.id, ['confirmed'], { status: 'needs_review', last_error: e.type }); break;
-    case 'refund.completed': {                                 // a refund finished (maybe started outside our system)
-      const have = e.providerRefundId && await L.find(env, 'refunds', `payment_id=eq.${payment.id}&provider_refund_id=eq.${encodeURIComponent(e.providerRefundId)}`);
-      if (have) { await L.cas(env, 'refunds', have.id, ['pending'], { status: 'completed' }); break; }
+    case 'refund.completed': {                                 // a refund finished (ours, or started outside our system)
+      const amt0 = Math.round(Number(e.amount) * 100) / 100;
+      let row = e.providerRefundId && await L.find(env, 'refunds', `payment_id=eq.${payment.id}&provider_refund_id=eq.${encodeURIComponent(e.providerRefundId)}`);
+      if (!row && amt0 > 0) row = await L.find(env, 'refunds', `payment_id=eq.${payment.id}&status=eq.pending&amount=eq.${two(amt0)}&order=created_at.desc`);   // ours: the webhook was faster than our own bookkeeping
+      if (row) {
+        const done = await L.cas(env, 'refunds', row.id, ['pending'], { status: 'completed', provider_refund_id: row.provider_refund_id || e.providerRefundId });
+        if (done) { const tot = Math.round((Number(payment.refunded_amount) + Number(row.amount)) * 100) / 100; await L.cas(env, 'payments', payment.id, ['refund_pending'], { status: tot >= Number(payment.amount) ? 'refunded' : 'partially_refunded', refunded_amount: two(tot) }); }
+        break;
+      }
       const amt = Math.round(Number(e.amount) * 100) / 100; if (!(amt > 0)) break;
       const total = Math.round((Number(payment.refunded_amount) + amt) * 100) / 100;
       if (total > Number(payment.amount)) { await L.cas(env, 'payments', payment.id, ['paid', 'partially_refunded', 'refund_pending'], { status: 'needs_review', failure_code: 'refund_exceeds_payment' }); break; }

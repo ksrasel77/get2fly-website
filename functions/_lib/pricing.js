@@ -10,13 +10,17 @@
 export class PricingError extends Error { constructor(code, message) { super(message || code); this.code = code; } }
 
 const R2 = (n) => Math.round(n * 100) / 100;
-const up2 = (n) => Math.ceil(n * 100 - 1e-9) / 100;                 // always round the customer price UP to the next cent
+// Currencies with no minor unit (JPY, KRW, VND ...) must be charged in whole units; all others in cents. Always round the customer price UP.
+const ZERO_DECIMAL = new Set(['BIF', 'CLP', 'DJF', 'GNF', 'JPY', 'KMF', 'KRW', 'MGA', 'PYG', 'RWF', 'VND', 'VUV', 'XAF', 'XOF', 'XPF']);
+const upTo = (n, cur) => (ZERO_DECIMAL.has(cur) ? Math.ceil(n - 1e-9) : Math.ceil(n * 100 - 1e-9) / 100);
 
 export const DEFAULT_RULES = {
   version: 1,
   duffel: { orderFixed: 3.0, orderPercent: 1.0, ancillaryFixed: 2.0 },        // Duffel pay-as-you-go: per order, per paid extra. Verify against YOUR Duffel contract.
   gateway: {                                                                 // what the payment provider keeps; adjust to the real fees you are quoted
-    default: { percent: 3.4, fixed: 0.3 }, duffel_payments: { percent: 3.4, fixed: 0.3 }, stripe: { percent: 3.4, fixed: 0.3 }, paypal: { percent: 4.4, fixed: 0.3 }, testfree: { percent: 0, fixed: 0 }
+    // percent + fixed are what the provider keeps per charge. fxPercent is added only when the customer is charged in a currency other than USD (currency conversion).
+    // Stripe: 2.9% + $0.30, +1.5% for cards issued outside your country (almost all of your customers) = 4.4%, +1% when converting currency. Confirm with your own Stripe pricing page.
+    default: { percent: 3.4, fixed: 0.3, fxPercent: 0 }, duffel_payments: { percent: 3.4, fixed: 0.3, fxPercent: 0 }, stripe: { percent: 4.4, fixed: 0.3, fxPercent: 1 }, paypal: { percent: 4.4, fixed: 0.3, fxPercent: 0 }, testfree: { percent: 0, fixed: 0, fxPercent: 0 }
   },
   markup: {
     // Your NET margin per booking (after the costs above). "upTo" is the supplier price in USD (null = no upper limit).
@@ -39,7 +43,7 @@ const merge = (base, over) => { const out = { ...base }; for (const k of Object.
 const num = (v, lo, hi, name) => { const n = Number(v); if (!Number.isFinite(n) || n < lo || n > hi) throw new Error(`${name} must be a number from ${lo} to ${hi}`); return n; };
 function validate(r) {
   num(r.duffel.orderFixed, 0, 500, 'duffel.orderFixed'); num(r.duffel.orderPercent, 0, 20, 'duffel.orderPercent'); num(r.duffel.ancillaryFixed, 0, 500, 'duffel.ancillaryFixed');
-  for (const [k, g] of Object.entries(r.gateway)) { num(g.percent, 0, 20, `gateway.${k}.percent`); num(g.fixed, 0, 50, `gateway.${k}.fixed`); }
+  for (const [k, g] of Object.entries(r.gateway)) { num(g.percent, 0, 20, `gateway.${k}.percent`); num(g.fixed, 0, 50, `gateway.${k}.fixed`); num(g.fxPercent || 0, 0, 10, `gateway.${k}.fxPercent`); }
   if (!Array.isArray(r.markup.tiers) || !r.markup.tiers.length) throw new Error('markup.tiers needs at least one tier');
   let last = 0; r.markup.tiers.forEach((t, i) => { num(t.percent, 0, 50, `tier ${i}.percent`); num(t.minNet, 0, 1000, `tier ${i}.minNet`); if (t.upTo == null) { if (i !== r.markup.tiers.length - 1) throw new Error('only the last tier can have upTo null'); } else { num(t.upTo, 1, 1e7, `tier ${i}.upTo`); if (t.upTo <= last) throw new Error('tiers must be in increasing upTo order'); last = t.upTo; } });
   if (r.markup.tiers[r.markup.tiers.length - 1].upTo != null) throw new Error('the last tier must have upTo null');
@@ -72,16 +76,16 @@ export function priceQuote(env, input) {
   const rr = rules.markup.routeRules.find((x) => input.route && (x.from === '*' || x.from === input.route.from) && (x.to === '*' || x.to === input.route.to));
   if (rr) { minNet = Math.max(minNet, rr.minNet || 0); pct += rr.percentAdd || 0; }
   const target = Math.max(minNet * rate, S * pct / 100) + rules.markup.perTravelerNet * Math.max(1, input.travelers || 1) * rate;
-  const g = rules.gateway[input.provider] || rules.gateway.default, gp = g.percent / 100, gFixed = g.fixed * rate;
+  const g = rules.gateway[input.provider] || rules.gateway.default, gp = (g.percent + (cur !== 'USD' ? (g.fxPercent || 0) : 0)) / 100, gFixed = g.fixed * rate;
   const duffelCost = rules.duffel.orderFixed * rate + S * rules.duffel.orderPercent / 100;
-  const total = up2((S + duffelCost + target + gFixed) / (1 - gp)), fee = R2(total - S), gatewayCost = R2(total * gp + gFixed), netMargin = R2(total - S - R2(duffelCost) - gatewayCost);
+  const total = upTo((S + duffelCost + target + gFixed) / (1 - gp), cur), fee = R2(total - S), gatewayCost = R2(total * gp + gFixed), netMargin = R2(total - S - R2(duffelCost) - gatewayCost);
   if (fee > S * rules.maxFeePercent / 100) throw new PricingError('fee_too_high', 'The service fee would be unusually high, so this fare is not offered online.');
   if (netMargin < R2(target) - 0.02) throw new PricingError('margin_not_protected', 'Pricing check failed.');   // the maths above makes this impossible; kept as a seat belt
   const base = Number(input.base), tax = Number(input.tax), split = Number.isFinite(base) && Number.isFinite(tax) && base >= 0 && tax >= 0 && Math.abs(base + tax - S) < 0.02;
   return { currency: cur, supplier: R2(S), baseFare: split ? R2(base) : null, taxes: split ? R2(tax) : null, serviceFee: fee, total,
-    internal: { rulesVersion: rules.version, tier: idx, fxPerUsd: rate, provider: input.provider, gateway: g, duffelCostEst: R2(duffelCost), gatewayCostEst: gatewayCost, targetMargin: R2(target), netMarginEst: netMargin } };
+    internal: { rulesVersion: rules.version, tier: idx, fxPerUsd: rate, provider: input.provider, gateway: { ...g, effectivePercent: R2(gp * 100) }, duffelCostEst: R2(duffelCost), gatewayCostEst: gatewayCost, targetMargin: R2(target), netMarginEst: netMargin } };
 }
 export function pricingSummary(env, provider) {
   const { rules, error, custom } = loadRules(env), g = rules.gateway[provider] || rules.gateway.default, t = rules.markup.tiers;
-  return { ok: !error, error, custom, description: `Net margin ${t.map((x) => `${x.upTo == null ? 'above' : 'up to $' + x.upTo}: max($${x.minNet}, ${x.percent}%)`).join('; ')}. Duffel cost $${rules.duffel.orderFixed} + ${rules.duffel.orderPercent}%. Gateway (${provider || 'default'}) ${g.percent}% + $${g.fixed}.` };
+  return { ok: !error, error, custom, description: `Net margin ${t.map((x) => `${x.upTo == null ? 'above' : 'up to $' + x.upTo}: max($${x.minNet}, ${x.percent}%)`).join('; ')}. Duffel cost $${rules.duffel.orderFixed} + ${rules.duffel.orderPercent}%. Gateway (${provider || 'default'}) ${g.percent}%${g.fxPercent ? ' (+' + g.fxPercent + '% if not USD)' : ''} + $${g.fixed}.` };
 }

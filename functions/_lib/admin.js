@@ -30,7 +30,7 @@ export async function health(env) {
   const cfg = configuredProvider(env), enabled = readyProviders(env).map((x) => x.name); let ledger = false;
   try { await L.list(env, 'orders', 'select=id&limit=1'); ledger = true; } catch (e) { ledger = false; }
   return { provider: cfg.provider ? { name: cfg.provider.name, mode: cfg.provider.mode, ok: true } : { ok: false, problem: cfg.error }, ledgerReachable: ledger, duffelMode: duffelMode(env), paymentModeSetting: env.PAYMENT_MODE === 'live' ? 'live' : 'test',
-    webhookSecretSet: !!env.PAYPAL_WEBHOOK_ID, emailConfigured: !!env.RESEND_API_KEY, adminEmailAllowList: !!env.ADMIN_EMAILS, mfaRequired: String(env.ADMIN_REQUIRE_MFA) === 'true', pricing: pricingSummary(env, cfg.provider && cfg.provider.name), enabledMethods: enabled };
+    webhookSecretSet: (() => { const w = readyProviders(env).filter((p) => p.capabilities.webhooks); return w.length ? w.every((p) => p.webhookConfigured(env)) : true; })(), emailConfigured: !!env.RESEND_API_KEY, adminEmailAllowList: !!env.ADMIN_EMAILS, mfaRequired: String(env.ADMIN_REQUIRE_MFA) === 'true', pricing: pricingSummary(env, cfg.provider && cfg.provider.name), enabledMethods: enabled };
 }
 
 export async function stats(env, days) {
