@@ -70,6 +70,7 @@ export const paypal = {
     if ((mode === 'live') !== (env.PAYPAL_ENV === 'live')) return 'PayPal environment does not match the payment mode';
     return null;
   },
+  webhookConfigured: (env) => !!env.PAYPAL_WEBHOOK_ID,
   supportsCurrency: (c) => CURRENCIES.includes(c),
   formatAmount,
   publicConfig: (env, mode) => ({ flow: 'paypal-buttons', clientId: env.PAYPAL_CLIENT_ID, sdkEnv: mode === 'live' ? 'live' : 'sandbox' }),

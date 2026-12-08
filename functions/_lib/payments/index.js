@@ -10,12 +10,13 @@
 import { paypal } from './paypal.js';
 import { testfree } from './testfree.js';
 import { duffelPayments } from './duffel-payments.js';
-export const REGISTRY = { paypal, testfree, duffel_payments: duffelPayments };
+import { stripe } from './stripe.js';
+export const REGISTRY = { paypal, testfree, duffel_payments: duffelPayments, stripe };
 export const duffelMode = (env) => (String(env.DUFFEL_TOKEN || '').startsWith('duffel_live_') ? 'live' : 'test');
 export const adapterFor = (name, registry = REGISTRY) => registry[String(name || '').toLowerCase()] || null;
-// PAYMENT_PROVIDERS="duffel_payments,paypal" lists the methods customers may choose from (the first is the default).
+// PAYMENT_PROVIDERS="duffel_payments,stripe" lists the methods customers may choose from (the first is the default).
 // The old single PAYMENT_PROVIDER variable still works. The browser can only pick from this server-side list.
-export const enabledProviderNames = (env) => [...new Set(String(env.PAYMENT_PROVIDERS || env.PAYMENT_PROVIDER || 'paypal').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean))];
+export const enabledProviderNames = (env) => [...new Set(String(env.PAYMENT_PROVIDERS || env.PAYMENT_PROVIDER || 'stripe').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean))];
 
 // Returns a ready-to-use provider for `name`, or the reason it cannot be used. Refuses missing keys and test/live mixing.
 export function configuredProvider(env, registry = REGISTRY, name) {
