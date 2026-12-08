@@ -1,6 +1,8 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="hc-off wallets-off">
 <head>
+  <!-- HOTELS & CARS are hidden for now (compliance review). Nothing was deleted. To show them again, remove class="hc-off" from the <html> tag above.
+       APPLE PAY / GOOGLE PAY footer badges are hidden until you have confirmed both really appear at checkout (Stripe Dashboard: enable them and register get2fly.com). Then remove class "wallets-off" from the <html> tag. -->
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Get2Fly | Get to fly for less</title>
@@ -1165,6 +1167,8 @@
     .foot-copy p { margin: 6px 0; line-height: 1.6; }
     .foot-copy a { color: #93c5fd; text-decoration: none; white-space: nowrap; }
     .foot-copy a:hover { color: #fff; }
+    .hc-off #tab-hotels, .hc-off #tab-cars, .hc-off .hc-only { display: none !important; }
+    .wallets-off .wallet-badge { display: none !important; }
     .text-center { text-align: center; }
     .pay-badges { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; margin: 4px 0 18px; }
     .pay-lbl { color: #94a3b8; font-size: 0.8rem; margin-right: 4px; }
@@ -1708,7 +1712,7 @@
       <details><summary>How do I book a ticket?</summary><p>Search your route, choose a fare, enter passenger details exactly as shown on the passport, and complete payment.</p></details>
       <details><summary>When will I receive my ticket?</summary><p>You will receive a booking confirmation by email after payment. Timing depends on the airline.</p></details>
       <details><summary>Can I change or cancel my booking?</summary><p>Changes and refunds follow the airline's fare rules. Contact us as early as possible and we will help.</p></details>
-      <details><summary>Which payment methods do you accept?</summary><p>We accept Visa, Mastercard and American Express cards. The payment options available for your booking are shown at checkout, and your bank may ask you to confirm the payment with 3D Secure. Contact us if you need help paying.</p></details>
+      <details><summary>Which payment methods do you accept?</summary><p>We accept Visa, Mastercard and American Express cards. Depending on your device and country, other secure methods such as Apple Pay or Google Pay may also appear at checkout. Your bank may ask you to confirm the payment with 3D Secure. Contact us if you need help paying.</p></details>
       <details><summary>Is my personal information safe?</summary><p>We only use your details to complete your booking. See our Privacy Policy for more.</p></details>
     </div>
   </section>
@@ -1939,6 +1943,8 @@
         <svg class="pay-badge" viewBox="0 0 52 32" role="img" aria-label="Visa"><rect width="52" height="32" rx="5" fill="#fff"/><text x="26" y="22" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="15" font-weight="800" font-style="italic" fill="#1A1F71">VISA</text></svg>
         <svg class="pay-badge" viewBox="0 0 52 32" role="img" aria-label="Mastercard"><rect width="52" height="32" rx="5" fill="#fff"/><circle cx="20" cy="16" r="9" fill="#EB001B"/><circle cx="32" cy="16" r="9" fill="#F79E1B"/><path d="M26 8.9a9 9 0 0 1 0 14.2 9 9 0 0 1 0-14.2z" fill="#FF5F00"/></svg>
         <svg class="pay-badge" viewBox="0 0 52 32" role="img" aria-label="American Express"><rect width="52" height="32" rx="5" fill="#2E77BB"/><text x="26" y="20" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9.5" font-weight="800" fill="#fff" letter-spacing=".4">AMEX</text></svg>
+        <svg class="pay-badge wallet-badge" viewBox="0 0 52 32" role="img" aria-label="Apple Pay"><rect width="52" height="32" rx="5" fill="#000"/><text x="26" y="20" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9.5" font-weight="700" fill="#fff">Apple Pay</text></svg>
+        <svg class="pay-badge wallet-badge" viewBox="0 0 52 32" role="img" aria-label="Google Pay"><rect width="52" height="32" rx="5" fill="#fff"/><text x="26" y="20" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9.5" font-weight="700" fill="#3C4043">G Pay</text></svg>
       </div>
       <div class="text-center foot-copy">
         <p>&copy; 2026 Get2Fly LLC. All rights reserved.</p>
@@ -2466,6 +2472,7 @@ async function verifyOtpCode(email, otpToken, type = 'signup') {
           else if (!q) pay = `<p class="co-gate">${CO.quoteErr ? 'We could not confirm the price. Please try again.' : 'Confirming the latest price…'}</p>`;
           else if (prov.flow === 'paypal-buttons') pay = `<div id="paypal-box" style="margin-top:12px">${CO.busy ? '<p class="co-gate">Processing your booking… please do not close this page.</p>' : '<p class="co-gate">Loading payment options…</p>'}</div>${prov.mode === 'live' ? '' : '<p style="font-size:.78rem;color:var(--text-muted);margin-top:8px;text-align:center">Sandbox: PayPal test mode, no real money is used.</p>'}`;
           else if (prov.flow === 'duffel-payments') pay = `<div id="duffel-box" style="margin-top:12px">${CO.busy ? '<p class="co-gate">Processing your booking… please do not close this page.</p>' : '<p class="co-gate">Preparing the secure card form…</p>'}</div><p id="duffel-msg" class="co-err" style="margin:8px 0 0"></p>${prov.mode === 'live' ? '' : '<p style="font-size:.78rem;color:var(--text-muted);margin-top:8px;text-align:center">Test mode: use Duffel test cards. No real money is used.</p>'}`;
+          else if (prov.flow === 'stripe-payment-element') pay = `<div id="stripe-box" style="margin-top:12px">${CO.busy ? '<p class="co-gate">Processing your booking… please do not close this page.</p>' : '<p class="co-gate">Preparing the secure payment form…</p>'}</div><p id="stripe-msg" class="co-err" style="margin:8px 0 0"></p>${prov.mode === 'live' ? '' : '<p style="font-size:.78rem;color:var(--text-muted);margin-top:8px;text-align:center">Test mode: use a Stripe test card (4242 4242 4242 4242). No real money is used.</p>'}`;
           else if (prov.flow === 'none') pay = '<p class="co-gate">Test mode: no real money is used. Use the button below to create a test booking.</p>';
           coBody.innerHTML = `${err}<div class="co-card"><h3>Your flight</h3>${coSlices(o)}</div>
             <div class="co-card"><h3>Travelers</h3>${CO.pax.map(p => `<div class="co-line"><b>${esc(p.first)} ${esc(p.last)}</b><span>${p.type === 'adult' ? 'Adult' : 'Child'} · ${esc(p.dob)}</span></div>`).join('')}</div>
@@ -2487,7 +2494,7 @@ async function verifyOtpCode(email, otpToken, type = 'signup') {
             <button type="button" class="rp-ghost" style="width:100%;margin:0" data-co="home">Back to home</button></div>`;
         }
         coEl.scrollTop = 0;
-        if (CO.step === 2 && canPay) { if (prov.flow === 'paypal-buttons') mountPay(); else if (prov.flow === 'duffel-payments') mountDuffel(); }
+        if (CO.step === 2 && canPay) { if (prov.flow === 'paypal-buttons') mountPay(); else if (prov.flow === 'duffel-payments') mountDuffel(); else if (prov.flow === 'stripe-payment-element') mountStripe(); }
       }
       const coBad = (el, msg) => { if (el) { el.setCustomValidity(msg); el.reportValidity(); } return false; };
       function coValidate() {
@@ -2609,6 +2616,28 @@ async function verifyOtpCode(email, otpToken, type = 'signup') {
           el.addEventListener('onFailedPayment', ev => { const m = ev && ev.detail && (ev.detail.message || (ev.detail.error && ev.detail.error.message)), n = document.getElementById('duffel-msg'); if (n) n.textContent = m ? String(m).slice(0, 160) : 'The payment did not go through. You have not been charged. Please check your card details and try again.'; });
         } catch (e) { if (e && e.handled) return; const b = document.getElementById('duffel-box'); if (b) b.innerHTML = '<p class="co-err">' + esc(e && e.message && !/^(component|token)$/.test(e.message) ? e.message : 'The card form could not load. Please refresh the page and try again.') + '</p>'; }
       }
+      // Stripe: the server creates the payment first, then Stripe's Payment Element shows every method switched on in your Stripe Dashboard
+      // (cards, Apple Pay, Google Pay, Link ...). Card data goes straight to Stripe. return_url lets redirect-based methods come back to this site.
+      async function mountStripe() {
+        const box = document.getElementById('stripe-box'); if (!box || box.dataset.started) return; box.dataset.started = '1';
+        const prov = coActiveProvider(), msg = () => document.getElementById('stripe-msg');
+        try {
+          const d = await coStartPayment(), secret = d.clientPayload && d.clientPayload.clientSecret; if (!secret) throw new Error('token');
+          await coLoadScript(prov.scriptUrl || 'https://js.stripe.com/v3/');
+          const box2 = document.getElementById('stripe-box'); if (!box2 || CO.step !== 2 || !CO.agree) return;
+          if (typeof window.Stripe !== 'function') throw new Error('component');
+          const stripe = window.Stripe(prov.publishableKey), elements = stripe.elements({ clientSecret: secret });
+          box2.innerHTML = '<div id="stripe-element"></div><button type="button" class="co-next" id="stripe-pay" style="width:100%;max-width:none;margin-top:14px">Pay ' + esc(money(CO.quote.price.total, CO.quote.currency)) + '</button>';
+          elements.create('payment', { layout: 'tabs' }).mount('#stripe-element');
+          const btn = document.getElementById('stripe-pay');
+          btn.addEventListener('click', async () => {
+            btn.disabled = true; const m0 = msg(); if (m0) m0.textContent = '';
+            let r; try { r = await stripe.confirmPayment({ elements, confirmParams: { return_url: location.origin + '/?stripe_return=1' }, redirect: 'if_required' }); } catch (e) { r = { error: { message: '' } }; }
+            if (r.error) { const m1 = msg(); if (m1) m1.textContent = r.error.message || 'The payment did not go through. You have not been charged. Please check your details and try again.'; btn.disabled = false; return; }
+            coComplete();      // the server asks Stripe whether the payment really succeeded; the page's word is never trusted
+          });
+        } catch (e) { if (e && e.handled) return; const b = document.getElementById('stripe-box'); if (b) b.innerHTML = '<p class="co-err">' + esc(e && e.message && !/^(component|token)$/.test(e.message) ? e.message : 'The payment form could not load. Please refresh the page and try again.') + '</p>'; }
+      }
       // Asks the server to verify the payment and book. Safe to repeat: the server never charges or books twice.
       async function coComplete() {
         CO.busy = true; CO.err = ''; coRender();
@@ -2655,13 +2684,15 @@ async function verifyOtpCode(email, otpToken, type = 'signup') {
       });
       // If the page was refreshed or closed during payment, check what happened (the server decides; the page only displays it).
       (async function resumePending() {
+        const qs = new URLSearchParams(location.search), fromStripe = qs.get('stripe_return') === '1', rstatus = qs.get('redirect_status');
+        if (fromStripe) history.replaceState({}, '', location.pathname + location.hash);      // the return address contains a payment secret: never leave it in the address bar or history
         let p = null; try { p = JSON.parse(sessionStorage.getItem('g2f_pending') || 'null'); } catch (e) { return; }
         if (!p || Date.now() - p.t > 7200000) return;
         try {
           const res = await fetch('/api/book', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ paymentId: p.paymentId }) });
           const d = await res.json().catch(() => ({}));
-          if (!d.status || d.status === 'payment_pending') return;
-          const msg = d.status === 'confirmed' ? `Your booking ${d.bookingReference} is confirmed. Check your email, or open Manage Booking.` : `${d.message || ''} Reference: ${d.orderRef || p.orderRef}`;
+          if (!d.status || (d.status === 'payment_pending' && !fromStripe)) return;
+          const msg = d.status === 'confirmed' ? `Your booking ${d.bookingReference} is confirmed. Check your email, or open Manage Booking.` : d.status === 'payment_pending' ? (rstatus === 'failed' ? 'The payment was not completed. You have not been charged.' : 'Your payment is still being processed. Please do not pay again: if it succeeds, your booking is confirmed and emailed to you automatically.') + ` Reference: ${d.orderRef || p.orderRef}` : `${d.message || ''} Reference: ${d.orderRef || p.orderRef}`;
           if (d.status !== 'processing' && d.status !== 'needs_review') sessionStorage.removeItem('g2f_pending');
           const b = document.createElement('div'); b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:2000;background:#0B2545;color:#fff;padding:14px 16px;font-size:.92rem;text-align:center';
           b.textContent = msg + '  '; const x = document.createElement('button'); x.textContent = 'OK'; x.style.cssText = 'margin-left:8px;border:none;border-radius:8px;padding:4px 12px;font-weight:700;cursor:pointer'; x.onclick = () => b.remove(); b.appendChild(x); document.body.appendChild(b);
@@ -2896,7 +2927,7 @@ async function verifyOtpCode(email, otpToken, type = 'signup') {
           const T=(k,l)=>`<button type="button" data-act="bktype:${k}" class="${bk.type===k?'on':''}">${l}</button>`;
           const S=(k,l,i)=>`<button type="button" data-act="bkst:${k}" class="${bk.st===k?'on':''}"><i class="fa-solid ${i}"></i> ${l}</button>`;
           const lbl={flights:'flight',hotels:'hotel',cars:'car'}[bk.type];
-          return ['My Bookings',`<div class="av-pills">${T('flights','Flights')}${T('hotels','Hotels')}${T('cars','Cars')}</div><div class="av-pills sub">${S('upcoming','Upcoming','fa-clock')}${S('completed','Completed','fa-circle-check')}${S('cancelled','Cancelled','fa-ban')}</div>`+(all.length?all.map(b=>card(esc(b.route+' · '+b.airline),esc(b.date+' · '+b.fare+' · Ref '+b.pnr),`<button type="button" class="av-x pri" data-act="open:${esc(b.pnr)}">Manage</button>`,`data-open="${esc(b.pnr)}" style="cursor:pointer"`)).join(''):empty('fa-ticket','No '+bk.st+' bookings','Ready for the road? Start searching now.','Find '+lbl+' deals','svc-tab:'+bk.type))];},
+          return ['My Bookings',`<div class="av-pills hc-only">${T('flights','Flights')}${T('hotels','Hotels')}${T('cars','Cars')}</div><div class="av-pills sub">${S('upcoming','Upcoming','fa-clock')}${S('completed','Completed','fa-circle-check')}${S('cancelled','Cancelled','fa-ban')}</div>`+(all.length?all.map(b=>card(esc(b.route+' · '+b.airline),esc(b.date+' · '+b.fare+' · Ref '+b.pnr),`<button type="button" class="av-x pri" data-act="open:${esc(b.pnr)}">Manage</button>`,`data-open="${esc(b.pnr)}" style="cursor:pointer"`)).join(''):empty('fa-ticket','No '+bk.st+' bookings','Ready for the road? Start searching now.','Find '+lbl+' deals','svc-tab:'+bk.type))];},
         reservations(){return ['My Reservations',empty('fa-list-ul','No reservations','Bookings you hold before paying will appear here.')];},
         searches(){const s=LS('searches',[]);
           return ['My Searches',s.length?s.map((x,i)=>card(esc(x.o.city+' → '+x.d.city),esc(x.date+' · '+x.pax+' traveler(s) · '+x.cabin),`<button type="button" class="av-x pri" data-act="sgo:${i}">Search again</button><button type="button" class="av-x" data-act="del:searches:${i}">Remove</button>`)).join(''):empty('fa-clock-rotate-left','No recent searches','Your flight searches will appear here.')];},
