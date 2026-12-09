@@ -180,11 +180,11 @@ function confirmedView(order, payment) {
   return view(order, payment, 'confirmed', 'Your booking is confirmed.', { bookingReference: order.booking_reference, ticketStatus: order.ticket_status, emailSent: !!order.confirmation_sent_at, liveMode: payment.mode === 'live',
     paid: { amount: two(order.amount), currency: order.currency, fee: two(order.fee_amount), method: methodLabel(payment) } });
 }
-async function markReview(env, order, payment, code) {
+async function markReview(env, order, payment, code, info) {
   // The payment is only flagged when ITS outcome is unclear. If it was verified as paid and only the booking is uncertain, it stays paid.
   if (['processing', 'pending', 'authorized'].includes(payment.status)) await L.cas(env, 'payments', payment.id, ['processing', 'pending', 'authorized'], { status: 'needs_review', failure_code: code }).catch(() => null);
   await L.cas(env, 'orders', order.id, ['pending', 'processing'], { status: 'needs_review', last_error: code }).catch(() => null);
-  await ev(env, order, payment, 'marked_needs_review', null, 'needs_review', { code });
+  await ev(env, order, payment, 'marked_needs_review', null, 'needs_review', { code, ...(info || {}) });
   return view(order, payment, 'needs_review', reviewMsg(order));
 }
 const scrub = (req) => ({ contact: { email: req.contact.email }, passengers: req.passengers.map((p) => ({ type: p.type, firstName: p.firstName, lastName: p.lastName })), route: req.route });
@@ -203,16 +203,22 @@ async function bookFlight(env, provider, order, payment) {
   if (result.outcome === 'confirmed') return confirmOrder(env, order, payment, result.order);
   if (result.outcome === 'rejected') {                       // Duffel clearly refused: no booking exists, so refunding is safe
     await L.cas(env, 'orders', order.id, ['processing'], { status: 'failed', last_error: result.message });
-    await ev(env, order, payment, 'booking_rejected', 'processing', 'failed', { message: result.message });
+    await ev(env, order, payment, 'booking_rejected', 'processing', 'failed', { message: result.message, ...(result.info || {}) });
     const rf = await refundPayment(env, { paymentId: payment.id, reason: 'booking rejected by supplier', requestedBy: 'system', idempotencyKey: 'auto-' + payment.id }).catch((e) => ({ error: e }));
     const done = rf && rf.status === 'completed';
     return view(order, payment, done ? 'refunded' : 'failed', done ? 'The airline could not confirm your booking, so your payment has been refunded.' : `The airline could not confirm your booking. Your refund is being processed. Reference ${order.public_ref}.`);
   }
   // unknown outcome: Duffel may or may not have created the order. Look for it; never refund automatically.
-  await ev(env, order, payment, 'booking_outcome_unknown', 'processing', null, { attempt: order.attempts });
-  const found = await D.findRecentOrder(env, { lastName: req.passengers[0].lastName, amount: off.offer.total, currency: off.offer.currency, route: req.route, since: Date.parse(order.created_at) });
+  const info = result.info || null;
+  await ev(env, order, payment, 'booking_outcome_unknown', 'processing', null, { attempt: order.attempts, ...(info || {}) });
+  const look = () => D.findRecentOrder(env, { lastName: req.passengers[0].lastName, amount: off.offer.total, currency: off.offer.currency, route: req.route, since: Date.parse(order.created_at) });
+  let found = await look();
+  // A slow airline (accepted but not answered yet, or a timeout): give it a few seconds and look again before asking a person.
+  if (found.outcome !== 'found' && info && (info.reason === 'accepted_pending' || info.reason === 'timeout')) {
+    for (let i = 0; i < 3 && found.outcome !== 'found'; i++) { await new Promise((r) => setTimeout(r, 2000)); found = await look(); }
+  }
   if (found.outcome === 'found') return confirmOrder(env, order, payment, found.order, true);
-  return markReview(env, order, payment, 'booking_outcome_unknown');
+  return markReview(env, order, payment, 'booking_outcome_unknown', info);
 }
 
 export async function confirmOrder(env, order, payment, duffelOrder, recovered) {
@@ -319,4 +325,36 @@ export async function reconcileOrder(env, orderId) {
   const found = req.passengers ? await D.findRecentOrder(env, { lastName: req.passengers[0].lastName, amount: order.fare_amount, currency: order.currency, route: req.route, since: Date.parse(order.created_at) }) : { outcome: 'none' };
   if (found.outcome === 'found') { await confirmOrder(env, order, payment, found.order, true); return { result: 'booking_found_and_linked', bookingReference: found.order.booking_reference }; }
   return { result: found.outcome === 'unavailable' ? 'supplier_unavailable' : 'no_booking_found' };
+}
+
+// ---------------------------------------------------------------- 7. staff: "Confirm this order" for an order that needs review
+// Safe by design: (1) the payment must be recorded as paid, (2) Duffel is searched FIRST so an existing booking is linked instead of duplicated,
+// (3) the fare must still be available at the same price, (4) at most one attempt every two minutes, (5) a clear refusal never refunds by itself.
+export async function retryBooking(env, orderId) {
+  const order = await L.find(env, 'orders', `id=eq.${orderId}`); if (!order) throw new Fail(404, 'Order not found.');
+  if (order.status !== 'needs_review') throw new Fail(409, 'This order is not waiting for review.');
+  if (order.duffel_order_id) throw new Fail(409, 'This order already has a Duffel booking. Use "Link a Duffel booking".');
+  const payment = await L.find(env, 'payments', `order_id=eq.${order.id}&order=created_at.desc`);
+  if (!payment || payment.status !== 'paid') throw new Fail(409, 'The payment is not recorded as paid, so no booking will be made.');
+  const req = order.booking_request;
+  if (!req || !req.passengers || !req.passengers.length || !req.passengers[0].firstName || !req.contact) throw new Fail(409, 'The traveler details are no longer stored, so this order cannot be booked again.');
+  const last = await L.find(env, 'payment_events', `order_id=eq.${order.id}&event_type=eq.admin_retry_booking&order=created_at.desc`);
+  if (last && Date.now() - Date.parse(last.created_at) < 120000) throw new Fail(429, 'A booking attempt was just made. Wait two minutes, then check Duffel.');
+  const look = () => D.findRecentOrder(env, { lastName: req.passengers[0].lastName, amount: order.fare_amount, currency: order.currency, route: req.route, since: Date.parse(order.created_at) });
+  const linked = async (f) => { await confirmOrder(env, order, payment, f.order, true); return { result: 'booking_found_and_linked', bookingReference: f.order.booking_reference }; };
+  const found = await look();
+  if (found.outcome === 'found') return linked(found);
+  if (found.outcome === 'unavailable') return { result: 'supplier_unavailable' };
+  const off = await D.getOffer(env, order.offer_id);
+  if (off.outcome === 'unavailable') return { result: 'supplier_unavailable' };
+  if (off.outcome === 'expired' || Number(off.offer.total) !== Number(order.fare_amount)) return { result: 'offer_gone' };
+  const map = D.mapPassengers(off.offer, req); if (!map.ok) return { result: 'rejected', message: map.error };
+  await L.patch(env, 'orders', order.id, { attempts: Number(order.attempts) + 1 }).catch(() => null);
+  await ev(env, order, payment, 'admin_retry_booking', null, null, { attempt: Number(order.attempts) + 1 }, 'admin');
+  const res = await D.createOrder(env, { offerId: order.offer_id, passengers: map.list, amount: off.offer.total, currency: off.offer.currency });
+  if (res.outcome === 'confirmed') { await confirmOrder(env, order, payment, res.order, true); return { result: 'booked', bookingReference: res.order.booking_reference }; }
+  if (res.outcome === 'rejected') { await ev(env, order, payment, 'booking_retry_rejected', null, null, { message: res.message, ...(res.info || {}) }, 'admin'); return { result: 'rejected', message: res.message }; }
+  await ev(env, order, payment, 'booking_retry_unknown', null, null, res.info || null, 'admin');
+  const again = await look(); if (again.outcome === 'found') return linked(again);
+  return { result: 'still_unknown', reason: res.info && res.info.reason };
 }

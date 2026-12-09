@@ -3,7 +3,7 @@ import * as L from './ledger.js';
 import { Fail } from './http.js';
 import { configuredProvider, readyProviders, adapterFor, duffelMode } from './payments/index.js';
 import { pricingSummary } from './pricing.js';
-import { refundPayment, reconcileOrder, confirmOrder } from './checkout.js';
+import { refundPayment, reconcileOrder, confirmOrder, retryBooking } from './checkout.js';
 import { sendConfirmation } from './email.js';
 import * as D from './duffel.js';
 
@@ -88,7 +88,7 @@ const allowed = (order, payments, role) => {
   if (pay) a.push('verify_payment');
   if (order.status === 'confirmed' && order.duffel_order_id) a.push('resend_email');
   if (role === 'admin') {
-    if (order.status === 'needs_review') { a.push('reconcile'); if (pay && pay.status === 'paid') a.push('link_duffel_order'); }
+    if (order.status === 'needs_review') { a.push('reconcile'); if (pay && pay.status === 'paid') { a.push('link_duffel_order'); if (!order.duffel_order_id) a.push('retry_booking'); } }
     if (pay && pay.status === 'needs_review') a.push('resolve_payment');
     if (order.status === 'needs_review' && pay && pay.status !== 'needs_review') a.push('close_failed');
     if (pay && ['paid', 'partially_refunded'].includes(pay.status) && pay.provider_capture_id) a.push('refund');
@@ -113,7 +113,7 @@ export async function action(env, staff, body) {
   const target = order || (payment && await L.find(env, 'orders', `id=eq.${payment.order_id}`));
   if (!target) throw new Fail(404, 'Not found.');
   const allowedNow = allowed(target, payment ? [payment] : [], staff.role);
-  if (!['add_note', 'verify_payment', 'resend_email', 'reconcile', 'link_duffel_order', 'resolve_payment', 'close_failed', 'refund'].includes(act)) throw new Fail(400, 'Unknown action.');
+  if (!['add_note', 'verify_payment', 'resend_email', 'reconcile', 'retry_booking', 'link_duffel_order', 'resolve_payment', 'close_failed', 'refund'].includes(act)) throw new Fail(400, 'Unknown action.');
   if (!allowedNow.includes(act)) throw new Fail(staff.role === 'support' && !['add_note', 'verify_payment', 'resend_email'].includes(act) ? 403 : 409, 'That action is not available for this order right now.');
 
   if (act === 'add_note') { await audit(env, staff, target, payment, 'admin_note', { note: note(body.note) }); return { ok: true }; }
@@ -135,6 +135,8 @@ export async function action(env, staff, body) {
     if (sent.ok) await L.patch(env, 'orders', target.id, { confirmation_sent_at: new Date().toISOString() });
     if (!sent.ok) throw new Fail(502, 'The email could not be sent.'); return { ok: true };
   }
+
+  if (act === 'retry_booking') { await audit(env, staff, target, payment, 'admin_retry_booking_requested', {}); return retryBooking(env, target.id); }
 
   if (act === 'reconcile') { await audit(env, staff, target, payment, 'admin_reconcile', {}); return reconcileOrder(env, target.id); }
 

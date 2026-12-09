@@ -63,11 +63,16 @@ export function mapPassengers(offer, clean) {
 export async function createOrder(env, { offerId, passengers, amount, currency }) {
   let r = null;
   try {
-    r = await fetch('https://api.duffel.com/air/orders', { method: 'POST', headers: hdr(env, true), body: JSON.stringify({ data: { type: 'instant', selected_offers: [offerId], passengers, payments: [{ type: 'balance', amount, currency }] } }) });
-  } catch (e) { return { outcome: 'unknown' }; }
+    r = await fetch('https://api.duffel.com/air/orders', { method: 'POST', headers: hdr(env, true), signal: AbortSignal.timeout(40000), body: JSON.stringify({ data: { type: 'instant', selected_offers: [offerId], passengers, payments: [{ type: 'balance', amount, currency }] } }) });
+  } catch (e) { return { outcome: 'unknown', info: { reason: e && (e.name === 'TimeoutError' || e.name === 'AbortError') ? 'timeout' : 'network_error' } }; }
   const j = await r.json().catch(() => null);
-  if (!j || r.status >= 500) return { outcome: 'unknown' };
-  if (!r.ok) return { outcome: 'rejected', message: j.errors && j.errors[0] && j.errors[0].message ? String(j.errors[0].message).slice(0, 140) : 'The airline could not confirm the booking.' };
+  const err = j && j.errors && j.errors[0];
+  // info = what Duffel actually answered (no personal data). It is saved in the order timeline so staff can see WHY an order needs review.
+  const info = { httpStatus: r.status, ...(err && err.code ? { errorCode: String(err.code).slice(0, 60) } : {}), ...(err && err.type ? { errorType: String(err.type).slice(0, 60) } : {}), ...(err && err.message ? { message: String(err.message).slice(0, 140) } : {}) };
+  if (r.status === 202) return { outcome: 'unknown', info: { ...info, reason: 'accepted_pending' } };         // Duffel accepted the request but the airline has not answered yet
+  if (!j || r.status >= 500) return { outcome: 'unknown', info: { ...info, reason: !j ? 'unreadable_reply' : 'supplier_error' } };
+  if (!r.ok) return { outcome: 'rejected', message: err && err.message ? String(err.message).slice(0, 140) : 'The airline could not confirm the booking.', info };
+  if (!j.data || !j.data.id) return { outcome: 'unknown', info: { ...info, reason: 'unreadable_reply' } };
   return { outcome: 'confirmed', order: j.data };
 }
 
