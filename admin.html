@@ -355,13 +355,13 @@ td{padding:16px 10px;border-bottom:1px solid var(--line);vertical-align:middle}t
         item(h.provider.ok, 'Payment provider' + (h.provider.name ? ': ' + h.provider.name + ' (' + h.provider.mode + ')' : ''), h.provider.ok ? '' : h.provider.problem),
         item(h.ledgerReachable, 'Database ledger reachable', h.ledgerReachable ? '' : 'Payments cannot start while the database is unreachable.'),
         item(h.paymentModeSetting === h.duffelMode, 'Payment mode (' + h.paymentModeSetting + ') matches Duffel token (' + h.duffelMode + ')', 'These must always match.'),
-        item(h.webhookSecretSet, 'Payment webhook configured', 'Needed to see refunds, reversals and disputes made at the provider.'),
+        item(h.webhookSecretSet, 'Payment webhook configured', h.webhookSecretSet ? 'Signing secret is set.' : 'Fix: in Cloudflare add the secret STRIPE_WEBHOOK_SECRET (the whsec_… value from Stripe → Developers → Webhooks → your endpoint https://get2fly.com/api/webhooks/stripe), then redeploy.'),
         item(h.emailConfigured, 'Confirmation emails configured', ''),
-        item(h.mfaRequired, 'Two-step verification required for staff', 'Recommended before real payments.'),
+        item(h.mfaRequired, 'Two-step verification required for staff', h.mfaRequired ? 'Staff must use an authenticator app.' : 'Fix: in Cloudflare add the variable ADMIN_REQUIRE_MFA = true, then redeploy. Next time you sign in, this page will show a QR code to set up your authenticator app.'),
         item(h.adminEmailAllowList, 'Staff email allow-list set', 'Optional extra protection.'),
         item(h.pricing.ok, 'Pricing rules (' + (h.pricing.custom ? 'custom' : 'default') + ')', h.pricing.ok ? h.pricing.description : h.pricing.error),
         item(h.enabledMethods.length > 0, 'Payment methods offered to customers: ' + (h.enabledMethods.join(', ') || 'none'), 'Set with PAYMENT_PROVIDERS in Cloudflare.')
-      ].join('') + '<p class="note" style="margin-top:14px">Also check in Cloudflare: rate-limiting rules are active, and secrets are stored as Secrets.</p>';
+      ].join('') + '<details class="note" style="margin-top:14px"><summary><b>Cloudflare checks only you can do (cannot be detected from here)</b></summary><ol style="margin:8px 0 0 18px"><li>Rate limiting: Cloudflare → your domain → Security → WAF → Rate limiting rules. Add a rule for URI path starting with /api/ (for example 30 requests per minute per IP, action Block for 10 minutes) and a stricter one for /api/pay-create.</li><li>Secrets: Workers &amp; Pages → your project → Settings → Variables and Secrets. STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, DUFFEL_TOKEN (or your Duffel variable), SUPABASE_SERVICE_KEY and RESEND_API_KEY must show type “Secret”, not “Text”.</li><li>HTTPS: SSL/TLS → Edge Certificates → turn on “Always Use HTTPS”.</li></ol></details>';
     } catch (e) { fail(e); }
   }
 
@@ -378,13 +378,35 @@ td{padding:16px 10px;border-bottom:1px solid var(--line);vertical-align:middle}t
         + (d.refunds.length ? '<h2 style="margin-top:14px">Refunds</h2>' + d.refunds.map(function (r) { return dl([['Amount', esc(money(r.amount, r.currency))], ['Status', chip(r.status)], ['Reason', esc(r.reason)], ['By', mono(r.requested_by)]]); }).join('') : '') + '</div>'
         + '<div class="card"><h2>Customer ' + (d.revealed ? '<span class="chip needs_review">personal data shown</span>' : '') + '</h2>' + (req.contact ? dl([['Email', esc(req.contact.email)], ['Phone', esc(req.contact.phone)]]) : '') + (req.passengers || []).map(function (p) { return dl([['Traveler', esc((p.title || '') + ' ' + p.firstName + ' ' + p.lastName) + ' <span class="muted">' + esc(p.type) + '</span>'], ['Born', esc(p.bornOn || '')], ['Passport', p.passport ? mono(p.passport.number + ' (' + p.passport.country + ')') : '<span class="muted">removed or none</span>']]); }).join('<hr style="border:none;border-top:1px solid #ececec;margin:12px 0">') + (d.revealed ? '' : '<button class="btn alt sm" data-reveal style="margin-top:12px">Reveal personal data (recorded)</button>') + '</div>'
         + '<div class="card"><h2>Actions</h2>' + actions(A, o, pay) + '<div id="actResult"></div></div>'
-        + '<div class="card"><h2>Timeline</h2><ul class="tl">' + d.events.map(function (e) { var det = e.detail ? JSON.stringify(e.detail) : ''; return '<li class="' + (e.source === 'admin' ? 'admin' : '') + '"><b>' + esc(e.event_type.replace(/_/g, ' ')) + '</b> <span class="muted">' + esc(e.source) + (e.from_status || e.to_status ? ' · ' + esc((e.from_status || '') + ' → ' + (e.to_status || '')) : '') + '</span><small>' + esc(when(e.created_at)) + (det ? ' · ' + esc(det.slice(0, 160)) : '') + '</small></li>'; }).join('') + '</ul></div>';
+        + '<div class="card"><h2>Timeline</h2><ul class="tl">' + d.events.map(function (e) { var det = e.detail ? JSON.stringify(e.detail) : ''; return '<li class="' + (e.source === 'admin' ? 'admin' : '') + '"><b>' + esc(e.event_type.replace(/_/g, ' ')) + '</b> <span class="muted">' + esc(e.source) + (e.from_status || e.to_status ? ' · ' + esc((e.from_status || '') + ' → ' + (e.to_status || '')) : '') + '</span><small>' + esc(when(e.created_at)) + (det ? ' · ' + esc(det.slice(0, 320)) : '') + '</small></li>'; }).join('') + '</ul></div>';
       $('dpanel').innerHTML = html; $('drawer').hidden = false; $('dpanel').scrollTop = 0; bump();
     } catch (e) { fail(e); }
+  }
+  function explain(a, r) {
+    var ref = r.bookingReference ? ' Booking reference: ' + r.bookingReference + '.' : '';
+    if (a === 'verify_payment') return (r.matches ? '✅ ' : '⚠️ ') + 'The payment provider says: "' + r.providerSays + '". Our records say: "' + r.ledgerSays + '". ' + (r.matches ? 'They agree.' : 'They DISAGREE. Investigate before doing anything else.');
+    var m = {
+      booking_found_and_linked: '✅ Found the booking at Duffel and linked it to this order. The customer was emailed.' + ref,
+      booked: '✅ The booking was made at Duffel and the order is now confirmed. The customer was emailed.' + ref,
+      already_confirmed: 'This order is already confirmed.',
+      no_booking_found: 'No booking was found at Duffel for this customer, price and route. So the airline booking was NOT made. Next: press “Confirm this order” to try booking again, or refund the customer and close the order.',
+      supplier_unavailable: '⚠️ Duffel could not be reached just now, so nothing was checked. Wait a minute and try again.',
+      offer_gone: 'The airline fare is no longer available at the same price, so it cannot be booked again. Next: refund the customer, then close the order as failed.',
+      rejected: 'Duffel refused the booking' + (r.message ? ': ' + r.message : '') + '. No booking exists. Next: refund the customer, then close the order as failed.',
+      still_unknown: '⚠️ Duffel did not give a clear answer' + (r.reason ? ' (' + r.reason.replace(/_/g, ' ') + ')' : '') + '. Check the Duffel dashboard, wait a few minutes, and press “Look for the booking” again. Do not refund yet.'
+    };
+    if (m[r.result]) return m[r.result];
+    if (r.nextStep) return r.nextStep;
+    if (a === 'refund') return r.status === 'completed' ? '✅ Refund completed.' : r.status === 'pending' ? 'Refund started. The provider will confirm it shortly.' : r.status === 'failed' ? '⚠️ The refund failed. Check the order.' : r.status === 'needs_review' ? '⚠️ The refund result is unclear. Check the payment provider before trying again.' : 'Refund: ' + r.status;
+    if (a === 'close_failed') return 'The order is closed as failed.';
+    if (a === 'add_note') return 'Note saved.';
+    if (a === 'resend_email') return '✅ Email sent.';
+    return r.result || r.status || 'Done.';
   }
   function actions(A) {
     var h = '', has = function (a) { return A.indexOf(a) >= 0; };
     if (has('verify_payment')) h += '<div class="act"><h3>Ask the payment provider</h3><p class="muted">Read-only. Shows what the provider says about this payment.</p><button class="btn blue sm" data-act="verify_payment">Check with provider</button></div>';
+    if (has('retry_booking')) h += '<div class="act"><h3>Confirm this order (book it now)</h3><p class="muted">The customer has paid, but no airline booking exists yet. This first searches Duffel for an existing booking, then books the same fare again if it is still available. It never refunds or charges anything.</p><button class="btn sm" data-act="retry_booking">Confirm order…</button></div>';
     if (has('reconcile')) h += '<div class="act"><h3>Look for the booking at Duffel</h3><p class="muted">Searches for a booking created for this customer and links it if found.</p><button class="btn blue sm" data-act="reconcile">Search and link</button></div>';
     if (has('link_duffel_order')) h += '<div class="act"><h3>Link a Duffel booking you found</h3><p class="muted">Find it in the Duffel dashboard, paste its id (ord_…). The server checks price, traveler and test/live mode.</p><input class="f" id="a_did" placeholder="ord_0000…"><input class="f" id="a_dnote" placeholder="Note (where you found it)"><button class="btn sm" data-act="link_duffel_order">Check and link</button></div>';
     if (has('resolve_payment')) h += '<div class="act"><h3>Resolve the payment record</h3><p class="muted">Only works if the provider agrees. If money was taken, choose “paid”, then refund or book.</p><select class="f" id="a_to"><option value="paid">It was paid</option><option value="failed">It failed</option><option value="cancelled">It was cancelled</option></select><input class="f" id="a_rnote" placeholder="Why (min 5 characters)"><button class="btn sm" data-act="resolve_payment">Resolve</button></div>';
@@ -403,10 +425,11 @@ td{padding:16px 10px;border-bottom:1px solid var(--line);vertical-align:middle}t
     if (a === 'link_duffel_order') { body.duffelOrderId = v('a_did').trim(); body.note = v('a_dnote'); if (!confirm('Link Duffel order ' + body.duffelOrderId + ' to this order and email the customer?')) return; }
     if (a === 'resolve_payment') { body.to = v('a_to'); body.note = v('a_rnote'); if (!confirm('Mark the payment as ' + body.to + '?')) return; }
     if (a === 'reconcile' && !confirm('Search Duffel for this customer\'s booking?')) return;
+    if (a === 'retry_booking' && !confirm('Book this flight at Duffel now? The customer has already paid. Duffel is searched first, so no duplicate is created.')) return;
     if (a === 'close_failed') { body.note = v('a_cnote'); if (prompt('Type CLOSE to close this order as failed.') !== 'CLOSE') return; }
     if (a === 'refund') { body.amount = v('a_amt').trim() === '' ? null : v('a_amt').trim(); body.reason = v('a_why'); body.idempotencyKey = cur.rkey; if (prompt('Type REFUND to refund ' + (body.amount == null ? 'the full remaining amount' : body.amount) + ' to the customer.') !== 'REFUND') return; }
     b.disabled = true;
-    try { var r = await api('action', { body: body }); var msg = r.providerSays ? 'Provider says: ' + r.providerSays + ' · Our ledger says: ' + r.ledgerSays + (r.matches ? ' · they agree' : ' · THEY DISAGREE, investigate') : r.nextStep || r.result || r.status || 'Done.'; $('actResult').innerHTML = '<div class="res">' + esc(msg) + '</div>'; toast('Done'); if (!r.providerSays) { await openOrder(cur.id); $('actResult').innerHTML = '<div class="res">' + esc(msg) + '</div>'; if (TAB === 'overview') loadOverview(); } }
+    try { var r = await api('action', { body: body }); var msg = explain(a, r), show = function () { $('actResult').innerHTML = '<div class="res" style="font-size:1rem;line-height:1.5;padding:14px;border:2px solid #FF8A00">' + esc(msg) + '</div>'; var el = $('actResult'); if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }; show(); toast(msg.length > 70 ? msg.slice(0, 67) + '…' : msg); if (a !== 'verify_payment') { await openOrder(cur.id); show(); if (TAB === 'overview') loadOverview(); } }
     catch (e) { if (e.status === 401) return fail(e); $('actResult').innerHTML = '<div class="note">' + esc(e.message) + '</div>'; }
     b.disabled = false;
   });
