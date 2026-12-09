@@ -55,7 +55,7 @@ export function buildPdf(order, paid) {
   COMPANY.addressLines.concat([COMPANY.phone, COMPANY.email]).forEach((l, i) => d.text(l, W - M, H - M - 13 - i * 11.5, { size: 8.5, color: GRAY, right: true }));
   d.hr(H - M - 62, '#cbd5e1'); d.y = H - M - 92;
   // Title and PNR
-  d.text('E-TICKET ITINERARY RECEIPT', M, d.y, { size: 8.5, bold: true, color: BLUE });
+  d.text('BOOKING CONFIRMATION AND ITINERARY', M, d.y, { size: 8.5, bold: true, color: BLUE });
   d.text('Your booking is confirmed', M, d.y - 22, { size: 20, bold: true, color: NAVY });
   d.rect(W - M - 150, d.y - 34, 150, 52, NAVY);
   d.text('PNR CODE', W - M - 75, d.y + 6, { size: 7.5, bold: true, color: '#bfdbfe', center: true });
@@ -110,7 +110,7 @@ export function buildPdf(order, paid) {
   d.text('TOTAL', W - M - 14, pt - 14, { size: 8, bold: true, color: GRAY, right: true }); d.text(n.total, W - M - 14, pt - 38, { size: 17, bold: true, color: NAVY, right: true });
   d.y = pt - 80;
   if (n.paidVia) { d.text(`Paid with ${n.paidVia}`, M, d.y, { size: 9, bold: true, color: '#166534' }); d.y -= 13; }
-  d.text('This document is your e-ticket itinerary receipt. It is not an invoice.', M, d.y, { size: 8, color: GRAY });
+  d.text('This document is your booking confirmation and itinerary. It is not an invoice. It is not an airline ticket: an electronic ticket exists only when a ticket number is shown above.', M, d.y, { size: 8, color: GRAY });
 
   // Page 2: travel conditions
   d.y -= 14; d.heading('Travel Conditions', 330);
