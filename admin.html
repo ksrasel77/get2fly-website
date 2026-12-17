@@ -8,7 +8,7 @@
 <link rel="icon" href="favicon.png">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-:root{--navy:#0B2545;--accent:#FF8A00;--accent2:#E67A00;--blue:#1769c9;--bg:#faf9f8;--side:#f3f2f1;--card:#fff;--line:#ececec;--muted:#6b7280;--ok:#15803d;--bad:#c1121f;--warn:#a16207;--shadow:0 2px 14px rgba(11,37,69,.06)}
+:root{--navy:#151948;--accent:#2F3AAD;--accent2:#232C8A;--blue:#1769c9;--bg:#faf9f8;--side:#f3f2f1;--card:#fff;--line:#ececec;--muted:#6b7280;--ok:#15803d;--bad:#c1121f;--warn:#a16207;--shadow:0 2px 14px rgba(11,37,69,.06)}
 body{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:#16181d;line-height:1.5}
 [hidden]{display:none!important}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -16,7 +16,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .card{background:var(--card);border-radius:22px;padding:24px;box-shadow:var(--shadow);margin-bottom:20px}
 .login{width:100%;max-width:400px}.login img{height:70px;display:block;margin:0 auto 14px;mix-blend-mode:multiply}.login h1{font-size:1.3rem;text-align:center;margin-bottom:14px}
 .f{width:100%;padding:12px 14px;border:1.5px solid var(--line);border-radius:12px;margin-bottom:10px;background:#fff}
-.btn{border:none;border-radius:999px;padding:11px 20px;font-weight:700;cursor:pointer;background:var(--accent);color:#fff;box-shadow:0 6px 16px rgba(255,138,0,.28)}
+.btn{border:none;border-radius:999px;padding:11px 20px;font-weight:700;cursor:pointer;background:var(--accent);color:#fff;box-shadow:0 6px 16px rgba(47,58,173,.28)}
 .btn.alt{background:#fff;color:var(--navy);border:1.5px solid var(--line);box-shadow:none}.btn.red{background:var(--bad);box-shadow:none}.btn.blue{background:var(--blue);box-shadow:none}.btn.sm{padding:7px 14px;font-size:.85rem}.btn:disabled{opacity:.55}.full{width:100%}
 .err{color:var(--bad);font-size:.9rem;margin:6px 0;min-height:1.2em}.muted{color:var(--muted);font-size:.85rem}.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.8rem}
 /* layout */
@@ -277,11 +277,11 @@ td{padding:16px 10px;border-bottom:1px solid var(--line);vertical-align:middle}t
     var area = d + ' L' + x(n - 1) + ',' + y(0) + ' L' + x(0) + ',' + y(0) + ' Z', g = '';
     for (var k = 0; k <= 4; k++) { var v = max * k / 4; g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="#ecdede" stroke-dasharray="3 5"/><text x="' + (L - 8) + '" y="' + (y(v) + 4) + '" text-anchor="end" font-size="11" fill="#9a8f8f">' + esc(compact(v)) + '</text>'; }
     var lab = [0, Math.floor((n - 1) / 2), n - 1].filter(function (v, i, a2) { return a2.indexOf(v) === i; }).map(function (i) { return '<text x="' + x(i) + '" y="' + (H - 8) + '" text-anchor="' + (i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle') + '" font-size="11" fill="#9a8f8f">' + esc(new Date(dates[i] + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })) + '</text>'; }).join('');
-    return '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Revenue by day"><defs><linearGradient id="ga" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E67A00" stop-opacity=".28"/><stop offset="1" stop-color="#E67A00" stop-opacity=".02"/></linearGradient></defs>' + g + '<path d="' + area + '" fill="url(#ga)"/><path d="' + d + '" fill="none" stroke="#E67A00" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>' + lab + '</svg>';
+    return '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Revenue by day"><defs><linearGradient id="ga" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#232C8A" stop-opacity=".28"/><stop offset="1" stop-color="#232C8A" stop-opacity=".02"/></linearGradient></defs>' + g + '<path d="' + area + '" fill="url(#ga)"/><path d="' + d + '" fill="none" stroke="#232C8A" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>' + lab + '</svg>';
   }
   function barChart(vals, dates) {
     var W = 340, H = 210, T = 10, B = 28, n = vals.length, max = Math.max.apply(null, vals.concat([1])), bw = 34, gap = (W - n * bw) / (n + 1), s = '';
-    vals.forEach(function (v, i) { var x = gap + i * (bw + gap), full = H - T - B, h = Math.max(v / max * full, v > 0 ? 6 : 0); s += '<rect x="' + x + '" y="' + T + '" width="' + bw + '" height="' + full + '" rx="6" fill="#f8e6e0"/><rect x="' + x + '" y="' + (T + full - h) + '" width="' + bw + '" height="' + h + '" rx="6" fill="#E67A00"/><text x="' + (x + bw / 2) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="11" font-weight="700" fill="#6b7280">' + esc(new Date(dates[i] + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short' }).toUpperCase()) + '</text>'; });
+    vals.forEach(function (v, i) { var x = gap + i * (bw + gap), full = H - T - B, h = Math.max(v / max * full, v > 0 ? 6 : 0); s += '<rect x="' + x + '" y="' + T + '" width="' + bw + '" height="' + full + '" rx="6" fill="#f8e6e0"/><rect x="' + x + '" y="' + (T + full - h) + '" width="' + bw + '" height="' + h + '" rx="6" fill="#232C8A"/><text x="' + (x + bw / 2) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="11" font-weight="700" fill="#6b7280">' + esc(new Date(dates[i] + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short' }).toUpperCase()) + '</text>'; });
     return '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Revenue, last 7 days">' + s + '</svg>';
   }
   function donut(segs, total) {
@@ -320,7 +320,7 @@ td{padding:16px 10px;border-bottom:1px solid var(--line);vertical-align:middle}t
       var vals = s.daily.map(function (d) { return Number(d.revenue[cur] || 0); }), dates = s.daily.map(function (d) { return d.date; });
       $('revHint').textContent = 'Gross earnings trend over the last ' + s.days + ' days (' + cur + ')';
       $('chartLine').innerHTML = lineChart(vals, dates); $('chartBars').innerHTML = barChart(vals.slice(-7), dates.slice(-7));
-      var o = s.orders, seg = [['Confirmed', o.confirmed || 0, '#E67A00'], ['Needs review', o.needs_review || 0, '#c1121f'], ['Failed or cancelled', (o.failed || 0) + (o.cancelled || 0), '#9ca3af'], ['In progress', (o.pending || 0) + (o.processing || 0), '#1769c9']].filter(function (x) { return x[1] > 0; }), tot = seg.reduce(function (a, x) { return a + x[1]; }, 0);
+      var o = s.orders, seg = [['Confirmed', o.confirmed || 0, '#232C8A'], ['Needs review', o.needs_review || 0, '#c1121f'], ['Failed or cancelled', (o.failed || 0) + (o.cancelled || 0), '#9ca3af'], ['In progress', (o.pending || 0) + (o.processing || 0), '#1769c9']].filter(function (x) { return x[1] > 0; }), tot = seg.reduce(function (a, x) { return a + x[1]; }, 0);
       $('donut').innerHTML = donut(seg.map(function (x) { return { v: x[1], c: x[2] }; }), tot) + '<div class="dl">' + (seg.length ? seg.map(function (x) { return '<div><i style="background:' + x[2] + '"></i>' + esc(x[0]) + '<span>' + Math.round(x[1] / tot * 100) + '%</span></div>'; }).join('') : '<p class="empty">No orders in this period.</p>') + '</div>';
       $('reviewList').innerHTML = table(r[1].orders, 'Nothing needs review right now.'); $('recentList').innerHTML = table(r[2].orders, 'No orders yet.');
       ['navCnt', 'navCnt2'].forEach(function (i) { $(i).hidden = !s.needsReviewNow; $(i).textContent = s.needsReviewNow; }); $('bellDot').hidden = !s.needsReviewNow;
@@ -429,7 +429,7 @@ td{padding:16px 10px;border-bottom:1px solid var(--line);vertical-align:middle}t
     if (a === 'close_failed') { body.note = v('a_cnote'); if (prompt('Type CLOSE to close this order as failed.') !== 'CLOSE') return; }
     if (a === 'refund') { body.amount = v('a_amt').trim() === '' ? null : v('a_amt').trim(); body.reason = v('a_why'); body.idempotencyKey = cur.rkey; if (prompt('Type REFUND to refund ' + (body.amount == null ? 'the full remaining amount' : body.amount) + ' to the customer.') !== 'REFUND') return; }
     b.disabled = true;
-    try { var r = await api('action', { body: body }); var msg = explain(a, r), show = function () { $('actResult').innerHTML = '<div class="res" style="font-size:1rem;line-height:1.5;padding:14px;border:2px solid #FF8A00">' + esc(msg) + '</div>'; var el = $('actResult'); if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }; show(); toast(msg.length > 70 ? msg.slice(0, 67) + '…' : msg); if (a !== 'verify_payment') { await openOrder(cur.id); show(); if (TAB === 'overview') loadOverview(); } }
+    try { var r = await api('action', { body: body }); var msg = explain(a, r), show = function () { $('actResult').innerHTML = '<div class="res" style="font-size:1rem;line-height:1.5;padding:14px;border:2px solid #2F3AAD">' + esc(msg) + '</div>'; var el = $('actResult'); if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }; show(); toast(msg.length > 70 ? msg.slice(0, 67) + '…' : msg); if (a !== 'verify_payment') { await openOrder(cur.id); show(); if (TAB === 'overview') loadOverview(); } }
     catch (e) { if (e.status === 401) return fail(e); $('actResult').innerHTML = '<div class="note">' + esc(e.message) + '</div>'; }
     b.disabled = false;
   });
