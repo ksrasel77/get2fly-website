@@ -1823,6 +1823,7 @@ body{background:var(--bg-light);color:var(--text-main);-webkit-font-smoothing:an
 .co-radios label{border-radius:14px}
 .co-bag{background:var(--surface);border-radius:14px}
 .co-foot{border-top:1px solid var(--border-color);box-shadow:0 -10px 30px rgba(21,25,72,.08)}
+.co-foot[hidden],.co-next[hidden]{display:none!important}
 .co-total b{color:var(--primary)}
 .co-next{background:var(--primary);border-radius:999px;transition:background .2s}.co-next:hover:not(:disabled){background:var(--primary-dark)}
 .co-pay{border-radius:14px}
@@ -3140,7 +3141,7 @@ async function verifyOtpCode(email, otpToken, type = 'signup') {
       }
       function coRender() {
         const o = CO.offer, n = CO.pax.length, amt = parseFloat(o.price), c = CO.contact;
-        document.getElementById('co-title').textContent = ['', 'Traveler Details', 'Review and Confirm', 'Booking Confirmed'][CO.step];
+        document.getElementById('co-title').textContent = CO.step === 3 ? ((CO.result && CO.result.status && CO.result.status !== 'confirmed') ? 'Booking Status' : 'Booking Confirmed') : ['', 'Traveler Details', 'Review and Confirm'][CO.step];
         document.getElementById('co-foot').hidden = CO.step === 3;
         const q = CO.quote, prov = coActiveProvider(), canPay = !!(q && !CO.quoteErr && CO.agree && prov && !CO.busy);
         document.getElementById('co-total').innerHTML = q ? `<small>Total payable · ${n} traveler${n > 1 ? 's' : ''}, taxes and service fee included</small><b>${esc(money(q.price.total, q.currency))}</b>${estimate(q.price.total, q.currency) ? `<small>${esc(estimate(q.price.total, q.currency))} · you are charged in ${esc(q.currency)}</small>` : ''}` : `<small>Total payable · ${n} traveler${n > 1 ? 's' : ''}</small><b style="font-size:1rem">${CO.quoteLoading ? 'Updating…' : 'Shown at review'}</b>`;
