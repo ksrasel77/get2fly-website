@@ -5,10 +5,60 @@
        APPLE PAY / GOOGLE PAY footer badges are hidden until you have confirmed both really appear at checkout (Stripe Dashboard: enable them and register get2fly.com). Then remove class "wallets-off" from the <html> tag. -->
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Get2Fly | Get2Fly for Less.</title>
+  <title>Get2Fly | Book Cheap Flights &amp; Compare Airline Tickets Online</title>
   <meta name="theme-color" content="#151948">
-  <link rel="icon" href="favicon.png">
-  <meta name="description" content="Get2Fly: compare and book low-cost airline tickets securely online. Get2Fly for Less.">
+  <link rel="canonical" href="https://get2fly.com/">
+  <meta name="robots" content="index, follow">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Get2Fly">
+  <meta property="og:title" content="Get2Fly | Book Cheap Flights &amp; Compare Airline Tickets Online">
+  <meta property="og:description" content="Book cheap flights online with Get2Fly. Compare airline tickets and baggage, see the full price before you pay, and book securely with friendly support.">
+  <meta property="og:url" content="https://get2fly.com/">
+  <meta property="og:image" content="https://get2fly.com/logo.png">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Get2Fly | Book Cheap Flights &amp; Compare Airline Tickets Online">
+  <meta name="twitter:description" content="Book cheap flights online with Get2Fly. Compare airline tickets and baggage, see the full price before you pay, and book securely with friendly support.">
+  <link rel="preload" as="image" href="/world-dots.svg" fetchpriority="high">
+  <script type="application/ld+json">{
+ "@context": "https://schema.org",
+ "@type": "Organization",
+ "name": "Get2Fly",
+ "legalName": "Get2Fly LLC",
+ "url": "https://get2fly.com",
+ "logo": "https://get2fly.com/logo.png",
+ "email": "info@get2fly.com",
+ "telephone": "+973 3757 6600",
+ "address": {
+  "@type": "PostalAddress",
+  "streetAddress": "30 N Gould Street",
+  "addressLocality": "Sheridan",
+  "addressRegion": "WY",
+  "postalCode": "82801",
+  "addressCountry": "US"
+ },
+ "contactPoint": [
+  {
+   "@type": "ContactPoint",
+   "contactType": "customer support",
+   "email": "info@get2fly.com",
+   "telephone": "+973 3757 6600",
+   "availableLanguage": "English"
+  }
+ ]
+}</script>
+  <script type="application/ld+json">{
+ "@context": "https://schema.org",
+ "@type": "WebSite",
+ "name": "Get2Fly",
+ "url": "https://get2fly.com"
+}</script>
+  <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png">
+  <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
+  <link rel="icon" type="image/png" sizes="128x128" href="/favicon.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <style>:where(img[width][height]){width:auto}</style>
+  <meta name="description" content="Book cheap flights online with Get2Fly. Compare airline tickets and baggage, see the full price before you pay, and book securely with friendly support.">
   
   <!-- FontAwesome Icons -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -1427,7 +1477,7 @@ body{background:var(--bg-light);color:var(--text-main);-webkit-font-smoothing:an
 .navbar.is-solid .logo-dark,.navbar.menu-open .logo-dark{display:block}
 .navbar.is-solid .logo-light,.navbar.menu-open .logo-light{display:none}
 .nav-links{display:none;justify-content:center;gap:6px}
-.nav-links a{position:relative;color:#fff;font-weight:600;font-size:.95rem;padding:10px 14px;border-radius:10px;text-decoration:none;transition:background .2s,color .2s}
+.nav-links a{position:relative;white-space:nowrap;color:#fff;font-weight:600;font-size:.95rem;padding:10px clamp(8px,.9vw,14px);border-radius:10px;text-decoration:none;transition:background .2s,color .2s}
 .nav-links a:hover{background:rgba(255,255,255,.14);color:#fff}
 .nav-links a.active::after{content:"";position:absolute;left:14px;right:14px;bottom:3px;height:2px;border-radius:2px;background:currentColor}
 .navbar.is-solid .nav-links a,.navbar.menu-open .nav-links a{color:var(--navy)}
@@ -1459,6 +1509,8 @@ body{background:var(--bg-light);color:var(--text-main);-webkit-font-smoothing:an
 .profile-trigger{background:#fff}
 .menu-btn{display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;border-radius:12px;border:1.5px solid rgba(255,255,255,.4);background:rgba(255,255,255,.1);color:#fff;cursor:pointer}
 .navbar.is-solid .menu-btn,.navbar.menu-open .menu-btn{color:var(--navy);border-color:var(--border-color);background:#fff}
+@media(min-width:900px) and (max-width:1239px){.nav-links .nl-x1{display:none}}
+@media(min-width:900px) and (max-width:1039px){.nav-links .nl-x2{display:none}}
 @media(min-width:900px){.nav-links{display:flex}.menu-btn{display:none}.hdr-signin{display:inline-flex}}
 @media(max-width:899px){
   .nav-container{height:64px;padding:0 16px;gap:10px;grid-template-columns:1fr auto}
@@ -1806,14 +1858,16 @@ body{background:var(--bg-light);color:var(--text-main);-webkit-font-smoothing:an
   <!-- Top Navigation Header -->
   <header class="navbar" id="site-header">
     <div class="nav-container">
-      <a href="#" class="brand-logo" aria-label="Get2Fly home"><span class="brand-badge"><img src="logo.png" alt="Get2Fly: Flights, Worldwide" width="59" height="44"></span></a>
+      <a href="#" class="brand-logo" aria-label="Get2Fly home"><span class="brand-badge"><img src="/logo.png" alt="Get2Fly: Flights, Worldwide" width="59" height="44" fetchpriority="high"></span></a>
 
       <nav class="nav-links" id="main-nav" aria-label="Main">
         <a href="#" class="active">Flights</a>
         <a href="#deals">Popular Routes</a>
-        <a href="#why-us">Why Get2Fly</a>
-        <a href="#how">How It Works</a>
-        <a href="#faq">FAQ</a>
+        <a href="/flights/">All Routes</a>
+        <a href="#" data-screen="manage">Manage Booking</a>
+        <a href="#why-us" class="nl-x1">Why Get2Fly</a>
+        <a href="#how" class="nl-x1">How It Works</a>
+        <a href="#faq" class="nl-x2">FAQ</a>
         <a href="contact.html">Contact</a>
       </nav>
 
@@ -1872,7 +1926,7 @@ body{background:var(--bg-light);color:var(--text-main);-webkit-font-smoothing:an
         <div id="auth-container">
           <div id="logged-in-view">
             <div id="profile-menu-trigger" class="profile-trigger">
-              <img id="user-avatar-display" src="" alt="Profile" />
+              <img id="user-avatar-display" src="" alt="Profile" width="32" height="32" />
               <span id="user-email-display"></span>
               <i class="fa-solid fa-chevron-down dropdown-arrow"></i>
             </div>
@@ -2162,6 +2216,7 @@ body{background:var(--bg-light);color:var(--text-main);-webkit-font-smoothing:an
     <div class="g-wrap">
       <div class="pr-head">
         <div><span class="g-kicker">Popular routes</span><h2 class="g-h2">Where Travelers Fly</h2><p class="g-lead">Pick a route and we will fill in the search for you. Fares and availability depend on your dates.</p></div>
+        <a class="btn-p" href="/flights/" style="white-space:nowrap">All flight routes <svg class="ic" aria-hidden="true"><use href="#i-arrow-right"/></svg></a>
       </div>
       <div class="pr-grid">
         <article class="pr-card"><div class="pr-img" style="--pr-img:url(img/routes/dhaka.jpg);--pr-grad:linear-gradient(135deg,#232c8a,#4a5be0)"><span class="pr-tag">Gulf to Dhaka</span><span class="pr-codes">BAH <svg class="ic" aria-hidden="true"><use href="#i-plane"/></svg> DAC</span></div><div class="pr-body"><h3>Manama <span aria-hidden="true">→</span> Dhaka</h3><p>Compare airlines, timings and baggage on flights from Bahrain to Bangladesh.</p><button type="button" class="pr-btn deal-btn" data-from="BAH" data-to="DAC">Search flights <svg class="ic" style="width:16px;height:16px" aria-hidden="true"><use href="#i-arrow-right"/></svg></button></div></article>
@@ -2362,7 +2417,7 @@ body{background:var(--bg-light);color:var(--text-main);-webkit-font-smoothing:an
       </svg>
       <p id="rl-msg"></p>
       <div class="rp-bar"><i></i></div>
-      <img src="logo.png" class="rp-logo" alt="Get2Fly">
+      <img src="/logo.png" class="rp-logo" alt="Get2Fly" width="94" height="70" loading="lazy">
     </div>
     <div id="rp-results" class="rp-wrap" hidden>
       <div class="rp-chips" id="rp-chips"></div>
@@ -2461,7 +2516,7 @@ body{background:var(--bg-light);color:var(--text-main);-webkit-font-smoothing:an
     <div class="g-wrap">
       <div class="foot-top">
         <div>
-          <span class="brand-badge foot-badge"><img src="logo.png" alt="Get2Fly: Flights, Worldwide" width="80" height="60" loading="lazy"></span>
+          <span class="brand-badge foot-badge"><img src="/logo.png" alt="Get2Fly: Flights, Worldwide" width="80" height="60" loading="lazy"></span>
           <p>Get2Fly helps travelers search, compare and book flights worldwide, with transparent pricing and real support.</p>
           <div class="pay-badges" aria-label="Accepted payment cards">
             <span class="pay-lbl">We accept</span>
@@ -2472,7 +2527,7 @@ body{background:var(--bg-light);color:var(--text-main);-webkit-font-smoothing:an
             <svg class="pay-badge wallet-badge" viewBox="0 0 52 32" role="img" aria-label="Google Pay"><rect width="52" height="32" rx="5" fill="#fff"/><text x="26" y="20" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="9.5" font-weight="700" fill="#3C4043">G Pay</text></svg>
           </div>
         </div>
-        <div><h4>Company</h4><a href="about.html">About Us</a><a href="#why-us">Why Get2Fly</a><a href="#how">How It Works</a><a href="contact.html">Contact</a></div>
+        <div><h4>Company</h4><a href="about.html">About Us</a><a href="#why-us">Why Get2Fly</a><a href="#how">How It Works</a><a href="/flights/">Flight Routes</a><a href="contact.html">Contact</a></div>
         <div><h4>Customer Support</h4><a href="#" data-screen="manage">Manage Booking</a><a href="#faq">FAQs</a><a href="#" onclick="openServiceModal('Online Check-in');return false;">Booking Assistance</a><a href="https://wa.me/97337576600" target="_blank" rel="noopener">WhatsApp Support</a></div>
         <div><h4>Legal</h4><a href="terms.html">Terms &amp; Conditions</a><a href="privacy.html">Privacy Policy</a><a href="refund.html">Refund Policy</a><a href="mailto:info@get2fly.com">info@get2fly.com</a></div>
       </div>
@@ -3931,5 +3986,6 @@ document.getElementById('ls-rback')?.addEventListener('click', () => {
     });
   </script>
   <script src="/airport-search.js" defer></script>
+  <script src="/route-prefill.js" defer></script>
 </body>
 </html>
