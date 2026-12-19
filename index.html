@@ -2582,6 +2582,12 @@ body{background:var(--bg-light);color:var(--text-main);-webkit-font-smoothing:an
   document.addEventListener('click',close);
   document.addEventListener('keydown',function(e){if(e.key==='Escape'&&pop.classList.contains('open')){close();btn.focus()}});
   sel.addEventListener('change',sync);sync();
+  // Called once live rates have added more currencies to the selector
+  window.g2fCurrenciesReady=function(){
+    SUP={};Array.prototype.forEach.call(sel.options,function(o){SUP[o.value]=1});
+    COUNTRIES.forEach(function(k){k.use=SUP[k.cur]?k.cur:'USD'});
+    list.querySelectorAll('.cur-opt').forEach(function(b,n){var k=COUNTRIES[n];b.dataset.use=k.use;b.querySelector('b').textContent=k.use;if(k.use===k.cur)b.removeAttribute('title');else b.title=k.cur+' is not available yet, prices are shown in USD'});
+  };
 
   // Featured route slider (manual, no autoplay)
   var fb=$('#fb');if(fb){
@@ -2723,6 +2729,32 @@ async function verifyOtpCode(email, otpToken, type = 'signup') {
       };
       
       let selectedCurrency = "BHD";
+
+      // Live exchange rates (display estimates only). Adds every currency the rate service knows to the selector.
+      // If /api/rates fails, the built-in table above is used unchanged.
+      (async function loadLiveRates() {
+        try {
+          const r = await fetch('/api/rates'); const j = await r.json();
+          if (!j || !j.ok || !j.rates || !j.rates.BHD) return;
+          const bhd = j.rates.BHD, sel = document.getElementById('currency-selector');
+          // refresh the built-in currencies with live rates (relative to BHD)
+          Object.keys(currencyRates).forEach(c => { if (j.rates[c]) currencyRates[c].rate = j.rates[c] / bhd; });
+          const names = (() => { try { return new Intl.DisplayNames(['en'], { type: 'currency' }); } catch (e) { return null; } })();
+          const grp = document.createElement('optgroup'); grp.label = 'More currencies';
+          Object.keys(j.rates).sort().forEach(c => {
+            if (currencyRates[c]) return;
+            let sym = c + ' ';
+            try { const p = new Intl.NumberFormat('en', { style: 'currency', currency: c, currencyDisplay: 'narrowSymbol' }).formatToParts(0).find(x => x.type === 'currency'); if (p && p.value && p.value !== c) sym = p.value; } catch (e) { return; }
+            currencyRates[c] = { symbol: sym.length > 1 && !/[^\x00-\x7F]/.test(sym) ? sym + ' ' : sym, rate: j.rates[c] / bhd };
+            const o = document.createElement('option'); o.value = c;
+            let nm = ''; try { nm = names ? names.of(c) : ''; } catch (e) {}
+            o.textContent = c + (nm && nm !== c ? ' (' + nm + ')' : ''); grp.appendChild(o);
+          });
+          if (grp.children.length) sel.appendChild(grp);
+          if (window.g2fCurrenciesReady) window.g2fCurrenciesReady();
+          if (window.rpIsOpen && window.rpIsOpen()) renderOffers();
+        } catch (e) { /* keep the built-in table */ }
+      })();
       let searchState = {
         activeField: 'origin',
         origin: { city: 'Manama', iata: 'BAH', airport: 'Bahrain Intl. Airport' },
