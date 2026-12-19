@@ -404,6 +404,7 @@ td{padding:16px 10px;border-bottom:1px solid var(--line);vertical-align:middle}t
     if (r.nextStep) return r.nextStep;
     if (a === 'refund') return r.status === 'completed' ? '✅ Refund completed.' : r.status === 'pending' ? 'Refund started. The provider will confirm it shortly.' : r.status === 'failed' ? '⚠️ The refund failed. Check the order.' : r.status === 'needs_review' ? '⚠️ The refund result is unclear. Check the payment provider before trying again.' : 'Refund: ' + r.status;
     if (a === 'close_failed') return 'The order is closed as failed.';
+    if (a === 'release_hold') return 'The hold is released. The customer was not charged.';
     if (a === 'add_note') return 'Note saved.';
     if (a === 'resend_email') return '✅ Email sent.';
     return r.result || r.status || 'Done.';
@@ -416,6 +417,7 @@ td{padding:16px 10px;border-bottom:1px solid var(--line);vertical-align:middle}t
     if (has('link_duffel_order')) h += '<div class="act"><h3>Link a Duffel booking you found</h3><p class="muted">Find it in the Duffel dashboard, paste its id (ord_…). The server checks price, traveler and test/live mode.</p><input class="f" id="a_did" placeholder="ord_0000…"><input class="f" id="a_dnote" placeholder="Note (where you found it)"><button class="btn sm" data-act="link_duffel_order">Check and link</button></div>';
     if (has('resolve_payment')) h += '<div class="act"><h3>Resolve the payment record</h3><p class="muted">Only works if the provider agrees. If money was taken, choose “paid”, then refund or book.</p><select class="f" id="a_to"><option value="paid">It was paid</option><option value="failed">It failed</option><option value="cancelled">It was cancelled</option></select><input class="f" id="a_rnote" placeholder="Why (min 5 characters)"><button class="btn sm" data-act="resolve_payment">Resolve</button></div>';
     if (has('refund')) h += '<div class="act"><h3>Refund</h3><p class="muted">Leave the amount empty for a full refund. This sends real money back through the provider.</p><input class="f" id="a_amt" inputmode="decimal" placeholder="Amount (empty = everything left)"><input class="f" id="a_why" placeholder="Reason (min 5 characters)"><button class="btn red sm" data-act="refund">Refund…</button></div>';
+    if (has('release_hold')) h += '<div class="act"><h3>Release the card hold (customer is not charged)</h3><p class="muted">Use when the airline did not confirm and you checked Duffel: no booking exists. The money was only held, so nothing is refunded.</p><input class="f" id="a_hnote" placeholder="What you checked (min 5 characters)"><button class="btn red sm" data-act="release_hold">Release hold…</button></div>';
     if (has('close_failed')) h += '<div class="act"><h3>Close as failed (no booking exists)</h3><p class="muted">Only after you checked Duffel. If the customer paid, refund next.</p><input class="f" id="a_cnote" placeholder="What you checked (min 5 characters)"><button class="btn red sm" data-act="close_failed">Close order…</button></div>';
     if (has('resend_email')) h += '<div class="act"><h3>Resend confirmation email</h3><button class="btn alt sm" data-act="resend_email">Send again</button></div>';
     if (has('add_note')) h += '<div class="act"><h3>Add a note</h3><input class="f" id="a_note" placeholder="Visible in the timeline"><button class="btn alt sm" data-act="add_note">Save note</button></div>';
@@ -430,7 +432,8 @@ td{padding:16px 10px;border-bottom:1px solid var(--line);vertical-align:middle}t
     if (a === 'link_duffel_order') { body.duffelOrderId = v('a_did').trim(); body.note = v('a_dnote'); if (!confirm('Link Duffel order ' + body.duffelOrderId + ' to this order and email the customer?')) return; }
     if (a === 'resolve_payment') { body.to = v('a_to'); body.note = v('a_rnote'); if (!confirm('Mark the payment as ' + body.to + '?')) return; }
     if (a === 'reconcile' && !confirm('Search Duffel for this customer\'s booking?')) return;
-    if (a === 'retry_booking' && !confirm('Book this flight at Duffel now? The customer has already paid. Duffel is searched first, so no duplicate is created.')) return;
+    if (a === 'retry_booking' && !confirm('Book this flight at Duffel now? The customer has paid or the card is held, and the held money is taken only if the airline confirms. Duffel is searched first, so no duplicate is created.')) return;
+    if (a === 'release_hold') { body.note = v('a_hnote'); if (prompt('Type RELEASE to let go of the hold and close this order.') !== 'RELEASE') return; }
     if (a === 'close_failed') { body.note = v('a_cnote'); if (prompt('Type CLOSE to close this order as failed.') !== 'CLOSE') return; }
     if (a === 'refund') { body.amount = v('a_amt').trim() === '' ? null : v('a_amt').trim(); body.reason = v('a_why'); body.idempotencyKey = cur.rkey; if (prompt('Type REFUND to refund ' + (body.amount == null ? 'the full remaining amount' : body.amount) + ' to the customer.') !== 'REFUND') return; }
     b.disabled = true;
