@@ -2885,10 +2885,16 @@ async function verifyOtpCode(email, otpToken, type = 'signup') {
       const fmtTime = iso => iso.slice(11, 16);
       const fmtDur = d => { const m = /PT(?:(\d+)H)?(?:(\d+)M)?/.exec(d || ''); return m ? `${m[1] || 0}h ${m[2] || 0}m` : ''; };
       const money = (amt, cur) => { try { return new Intl.NumberFormat('en-US', { style: 'currency', currency: cur, currencyDisplay: 'code' }).format(amt); } catch (e) { return cur + ' ' + amt; } };
-      const estimate = (amt, cur) => {
+      // Display-only estimate. Same rate table for every currency, so converting the estimate back gives the booked amount.
+      // Amounts use each currency's own decimals (BHD 3, USD 2, IDR 0) so the round trip is not lost to rounding.
+      const fmtLocal = (v, cur) => { try { return new Intl.NumberFormat('en-US', { style: 'currency', currency: cur, currencyDisplay: 'narrowSymbol' }).format(v); } catch (e) { return cur + ' ' + v.toFixed(2); } };
+      const estimateParts = (amt, cur) => {
         const f = currencyRates[cur], t = currencyRates[selectedCurrency];
-        return (!f || !t || cur === selectedCurrency) ? '' : `≈ ${t.symbol}${(amt / f.rate * t.rate).toFixed(0)} est.`;
+        if (!f || !t || cur === selectedCurrency) return null;
+        const per = t.rate / f.rate;                         // 1 booked-currency unit = per selected-currency units
+        return { text: `≈ ${fmtLocal(amt * per, selectedCurrency)} est.`, rate: `1 ${cur} ≈ ${per >= 100 ? per.toFixed(0) : per >= 1 ? per.toFixed(2) : per.toFixed(4)} ${selectedCurrency}` };
       };
+      const estimate = (amt, cur) => { const e = estimateParts(amt, cur); return e ? `${e.text} · ${e.rate}` : ''; };
 
       async function searchLiveFlights() {
         const type = document.querySelector('input[name="tripType"]:checked').value;
@@ -3130,7 +3136,7 @@ async function verifyOtpCode(email, otpToken, type = 'signup') {
         document.getElementById('co-title').textContent = ['', 'Traveler Details', 'Review and Confirm', 'Booking Confirmed'][CO.step];
         document.getElementById('co-foot').hidden = CO.step === 3;
         const q = CO.quote, prov = coActiveProvider(), canPay = !!(q && !CO.quoteErr && CO.agree && prov && !CO.busy);
-        document.getElementById('co-total').innerHTML = q ? `<small>Total payable · ${n} traveler${n > 1 ? 's' : ''}, taxes and service fee included</small><b>${esc(money(q.price.total, q.currency))}</b>` : `<small>Total payable · ${n} traveler${n > 1 ? 's' : ''}</small><b style="font-size:1rem">${CO.quoteLoading ? 'Updating…' : 'Shown at review'}</b>`;
+        document.getElementById('co-total').innerHTML = q ? `<small>Total payable · ${n} traveler${n > 1 ? 's' : ''}, taxes and service fee included</small><b>${esc(money(q.price.total, q.currency))}</b>${estimate(q.price.total, q.currency) ? `<small>${esc(estimate(q.price.total, q.currency))} · you are charged in ${esc(q.currency)}</small>` : ''}` : `<small>Total payable · ${n} traveler${n > 1 ? 's' : ''}</small><b style="font-size:1rem">${CO.quoteLoading ? 'Updating…' : 'Shown at review'}</b>`;
         coNext.hidden = CO.step === 2 && !(prov && prov.flow === 'none');
         coNext.disabled = CO.busy || (CO.step === 2 && !canPay); coNext.textContent = CO.step === 1 ? 'Continue →' : CO.busy ? 'Booking…' : 'Confirm test booking';
         const err = CO.err ? `<div class="co-err">${esc(CO.err)}${CO.debug ? `<br><small class="mono" style="word-break:break-all">Troubleshooting: ${esc(CO.debug)}</small>` : ''}</div>` : '';
