@@ -3,6 +3,15 @@
 (function () {
   'use strict';
   var q = new URLSearchParams(location.search);
+  // /?screen=manage opens the existing "Manage Booking" panel (used by the Manage Booking button on route pages)
+  if (q.get('screen') === 'manage') {
+    window.addEventListener('load', function () {
+      var m = document.querySelector('[data-screen="manage"]');
+      if (m) m.click();
+      try { history.replaceState({}, '', location.pathname + location.hash); } catch (e) {}
+    });
+    return;
+  }
   var from = (q.get('from') || '').toUpperCase(), to = (q.get('to') || '').toUpperCase();
   if (!/^[A-Z]{3}$/.test(from) || !/^[A-Z]{3}$/.test(to) || from === to) return;
   var cityOf = { from: (q.get('fc') || '').slice(0, 40), to: (q.get('tc') || '').slice(0, 40) };
