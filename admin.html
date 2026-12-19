@@ -5,7 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title>Get2Fly Admin</title>
-<link rel="icon" href="favicon.png">
+<link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png">
+  <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png">
+  <link rel="icon" type="image/png" sizes="128x128" href="/favicon.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <style>:where(img[width][height]){width:auto}</style>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 :root{--navy:#151948;--accent:#2F3AAD;--accent2:#232C8A;--blue:#1769c9;--bg:#faf9f8;--side:#f3f2f1;--card:#fff;--line:#ececec;--muted:#6b7280;--ok:#15803d;--bad:#c1121f;--warn:#a16207;--shadow:0 2px 14px rgba(11,37,69,.06)}
@@ -89,7 +94,7 @@ td{padding:16px 10px;border-bottom:1px solid var(--line);vertical-align:middle}t
 
 <section id="login" class="center" hidden>
   <form class="card login" id="loginForm" autocomplete="on">
-    <img src="logo.png" alt="Get2Fly"><h1>Staff sign in</h1>
+    <img src="/logo.png" alt="Get2Fly" width="54" height="40"><h1>Staff sign in</h1>
     <input class="f" id="email" type="email" placeholder="Email" autocomplete="username" required>
     <input class="f" id="password" type="password" placeholder="Password" autocomplete="current-password" required>
     <p class="err" id="loginErr" role="alert"></p>
@@ -101,7 +106,7 @@ td{padding:16px 10px;border-bottom:1px solid var(--line);vertical-align:middle}t
 <section id="mfa" class="center" hidden>
   <form class="card login" id="mfaForm">
     <h1>Two-step verification</h1>
-    <div id="mfaEnroll" hidden><p class="muted" style="margin-bottom:8px">Scan this code with an authenticator app (Google Authenticator, Microsoft Authenticator, Authy), then enter the 6-digit code.</p><img id="mfaQr" alt="QR code" style="height:170px;margin:0 auto 8px;mix-blend-mode:normal"><p class="muted mono" id="mfaSecret" style="text-align:center;margin-bottom:10px"></p></div>
+    <div id="mfaEnroll" hidden><p class="muted" style="margin-bottom:8px">Scan this code with an authenticator app (Google Authenticator, Microsoft Authenticator, Authy), then enter the 6-digit code.</p><img id="mfaQr" alt="QR code" width="170" height="170" style="height:170px;margin:0 auto 8px;mix-blend-mode:normal"><p class="muted mono" id="mfaSecret" style="text-align:center;margin-bottom:10px"></p></div>
     <p class="muted" id="mfaHelp" style="margin-bottom:8px">Enter the 6-digit code from your authenticator app.</p>
     <input class="f" id="mfaCode" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" placeholder="123456" autocomplete="one-time-code" required>
     <p class="err" id="mfaErr" role="alert"></p>
@@ -112,7 +117,7 @@ td{padding:16px 10px;border-bottom:1px solid var(--line);vertical-align:middle}t
 
 <div id="app" class="shell" hidden>
   <aside class="side" id="sideNav">
-    <div class="brand"><img src="logo.png" alt="Get2Fly"><div><b>Admin</b><small>BOOKINGS &amp; PAYMENTS</small></div></div>
+    <div class="brand"><img src="/logo.png" alt="Get2Fly" width="54" height="40"><div><b>Admin</b><small>BOOKINGS &amp; PAYMENTS</small></div></div>
     <button class="navb on" data-tab="overview"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 3h8v8H3zM13 3h8v5h-8zM13 10h8v11h-8zM3 13h8v8H3z"/></svg>Dashboard</button>
     <button class="navb" data-tab="orders"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 4h16v4H4zM4 10h16v4H4zM4 16h10v4H4z"/></svg>Orders</button>
     <button class="navb" data-tab="review"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2 1 21h22zM11 10h2v5h-2zM11 17h2v2h-2z"/></svg>Needs review<span class="cnt" id="navCnt" hidden></span></button>
@@ -123,7 +128,7 @@ td{padding:16px 10px;border-bottom:1px solid var(--line);vertical-align:middle}t
   </aside>
   <div class="main">
     <header class="bar" id="bar">
-      <div class="mbrand"><img src="logo.png" alt="Get2Fly"><b>ADMIN</b></div>
+      <div class="mbrand"><img src="/logo.png" alt="Get2Fly" width="54" height="40"><b>ADMIN</b></div>
       <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="gsearch" placeholder="Search booking ref, G2F ref, order or payment id…" autocomplete="off"></label>
       <button class="iconbtn sbtn" id="sbtn" aria-label="Search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
       <button class="iconbtn" id="bell" aria-label="Needs review"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 22a2.5 2.5 0 0 0 2.5-2.5h-5A2.5 2.5 0 0 0 12 22zM18 16v-5a6 6 0 0 0-5-5.9V4a1 1 0 0 0-2 0v1.1A6 6 0 0 0 6 11v5l-2 2v1h16v-1z"/></svg><i class="dot" id="bellDot" hidden></i></button>
