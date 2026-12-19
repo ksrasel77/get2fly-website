@@ -1797,6 +1797,13 @@ body{background:var(--bg-light);color:var(--text-main);-webkit-font-smoothing:an
 .rp-price b{color:var(--primary);font-size:1.55rem;letter-spacing:-.02em}
 .rp-select{background:var(--primary);border-radius:999px;padding:13px 24px;transition:background .2s,transform .2s var(--ease)}
 .rp-select:hover{background:var(--primary-dark);transform:translateY(-1px)}
+    @media(max-width:600px){
+      .rp-foot{gap:10px}
+      .rp-select{padding:10px 16px!important;font-size:.88rem!important;white-space:nowrap;flex-shrink:0}
+      .rp-select i{font-size:.7rem;margin-left:2px}
+      .rp-price b{font-size:1.3rem!important}
+      .rp-price .rp-rate{font-size:.72rem;opacity:.85}
+    }
 .rp-empty{color:#fff}.rp-empty>i{color:#8f9bff}.rp-empty p{color:#b9c0f0}
 .rp-ghost{border-radius:999px}
 .sh-chip.on,.ls-tabs button.on,.co-radios label:has(input:checked),.co-pay.on{background:var(--primary-soft)}
@@ -2887,12 +2894,12 @@ async function verifyOtpCode(email, otpToken, type = 'signup') {
       const money = (amt, cur) => { try { return new Intl.NumberFormat('en-US', { style: 'currency', currency: cur, currencyDisplay: 'code' }).format(amt); } catch (e) { return cur + ' ' + amt; } };
       // Display-only estimate. Same rate table for every currency, so converting the estimate back gives the booked amount.
       // Amounts use each currency's own decimals (BHD 3, USD 2, IDR 0) so the round trip is not lost to rounding.
-      const fmtLocal = (v, cur) => { try { return new Intl.NumberFormat('en-US', { style: 'currency', currency: cur, currencyDisplay: 'narrowSymbol' }).format(v); } catch (e) { return cur + ' ' + v.toFixed(2); } };
+      const fmtLocal = (v, cur, big) => { try { return new Intl.NumberFormat('en-US', Object.assign({ style: 'currency', currency: cur, currencyDisplay: 'narrowSymbol' }, big ? { maximumFractionDigits: 0 } : {})).format(v); } catch (e) { return cur + ' ' + v.toFixed(2); } };
       const estimateParts = (amt, cur) => {
         const f = currencyRates[cur], t = currencyRates[selectedCurrency];
         if (!f || !t || cur === selectedCurrency) return null;
         const per = t.rate / f.rate;                         // 1 booked-currency unit = per selected-currency units
-        return { text: `≈ ${fmtLocal(amt * per, selectedCurrency)} est.`, rate: `1 ${cur} ≈ ${per >= 100 ? per.toFixed(0) : per >= 1 ? per.toFixed(2) : per.toFixed(4)} ${selectedCurrency}` };
+        return { text: `≈ ${fmtLocal(amt * per, selectedCurrency, per >= 100)} est.`, rate: `1 ${cur} ≈ ${per >= 100 ? per.toFixed(0) : per >= 1 ? per.toFixed(2) : per.toFixed(4)} ${selectedCurrency}` };
       };
       const estimate = (amt, cur) => { const e = estimateParts(amt, cur); return e ? `${e.text} · ${e.rate}` : ''; };
 
@@ -3051,7 +3058,7 @@ async function verifyOtpCode(email, otpToken, type = 'signup') {
         }).join('');
         const tag = o.refundable === true ? '<span class="rp-tag ok">Refundable</span>' : o.refundable === false ? '<span class="rp-tag">Non-refundable</span>' : '';
         return `<div class="rp-card"><div class="rp-air">${o.logo ? `<img src="${esc(o.logo)}" alt="">` : '<i class="fa-solid fa-plane"></i>'}<div><b>${esc(o.airline)}</b><small>${esc(o.cabin || searchState.cabinClass)} · ${bag}</small></div>${tag}</div>${rows}
-          <div class="rp-foot"><div class="rp-price"><b>${esc(shown)}</b><small>${esc(estimate(amt, o.currency))}</small></div>
+          <div class="rp-foot"><div class="rp-price"><b>${esc(shown)}</b>${(() => { const e = estimateParts(amt, o.currency); return e ? `<small>${esc(e.text)}</small><small class="rp-rate">${esc(e.rate)}</small>` : ''; })()}</div>
           <button type="button" class="rp-select" data-offer="${esc(o.id)}" data-airline="${esc(o.airline)}" data-price="${esc(shown)}">Select <i class="fa-solid fa-chevron-right"></i></button></div></div>`;
       };
       function renderOffers() {
