@@ -3323,7 +3323,7 @@ async function verifyOtpCode(email, otpToken, type = 'signup') {
           const box2 = document.getElementById('stripe-box'); if (!box2 || CO.step !== 2 || !CO.agree) return;
           if (typeof window.Stripe !== 'function') throw new Error('component');
           const stripe = window.Stripe(prov.publishableKey), elements = stripe.elements({ clientSecret: secret });
-          box2.innerHTML = '<div id="stripe-element"></div><button type="button" class="co-next" id="stripe-pay" style="width:100%;max-width:none;margin-top:14px">Pay ' + esc(money(CO.quote.price.total, CO.quote.currency)) + '</button>';
+          box2.innerHTML = '<div id="stripe-element"></div><button type="button" class="co-next" id="stripe-pay" style="width:100%;max-width:none;margin-top:14px">Pay ' + esc(money(CO.quote.price.total, CO.quote.currency)) + '</button><p style="font-size:.8rem;color:var(--text-muted);margin-top:10px;text-align:center">Your card is only held now. You are charged only if the airline confirms your booking.</p>';
           elements.create('payment', { layout: 'tabs' }).mount('#stripe-element');
           const btn = document.getElementById('stripe-pay');
           btn.addEventListener('click', async () => {

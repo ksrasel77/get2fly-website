@@ -123,7 +123,7 @@ export async function completeCheckout(env, body, depth = 0) {
 
   // Already finished? Return the stored result (idempotent).
   if (order.status === 'confirmed') return confirmedView(order, payment);
-  if (order.status === 'needs_review' || payment.status === 'needs_review') return view(order, payment, 'needs_review', reviewMsg(order));
+  if (order.status === 'needs_review' || payment.status === 'needs_review') return view(order, payment, 'needs_review', isHeld(env, payment) ? heldReviewMsg(order) : reviewMsg(order));
   if (order.status === 'failed' || order.status === 'cancelled') return view(order, payment, payment.status === 'refunded' ? 'refunded' : 'failed', failedMsg(payment));
   if (['refund_pending', 'partially_refunded', 'refunded', 'failed', 'cancelled'].includes(payment.status)) return view(order, payment, 'failed', failedMsg(payment));
 
@@ -138,6 +138,8 @@ export async function completeCheckout(env, body, depth = 0) {
     const off = await D.getOffer(env, order.offer_id);
     if (off.outcome === 'unavailable') throw new Fail(503, 'The airline service is temporarily unavailable. You have not been charged. Please try again.');
     if (off.outcome === 'expired' || Number(off.offer.total) !== Number(order.fare_amount)) {
+      const hp = configuredProvider(env, undefined, payment.provider).provider;
+      if (holdsFunds(env, hp) && hp.release && payment.provider_payment_id) { try { await hp.release(env, { providerPaymentId: payment.provider_payment_id, paymentId: payment.id }); } catch (e) { logErr({ event: 'hold_release_failed', orderRef: order.public_ref }); } }   // the card was only held: let it go
       await L.cas(env, 'payments', payment.id, ['pending', 'authorized'], { status: 'cancelled', failure_code: off.outcome === 'expired' ? 'offer_expired' : 'price_changed' });
       await L.cas(env, 'orders', order.id, ['pending'], { status: 'cancelled', last_error: off.outcome === 'expired' ? 'offer expired' : 'price changed' });
       await ev(env, order, payment, 'checkout_cancelled', 'pending', 'cancelled', { reason: off.outcome === 'expired' ? 'offer_expired' : 'price_changed' });
@@ -156,6 +158,10 @@ export async function completeCheckout(env, body, depth = 0) {
       if (res.fee || res.card) await L.patch(env, 'payments', pay.id, { ...(res.fee ? { provider_fee: res.fee.amount, provider_fee_currency: res.fee.currency, provider_net: res.fee.net } : {}), ...(res.card ? { card_country: res.card.country, card_network: res.card.network } : {}) }).catch(() => logErr({ event: 'provider_fee_not_saved', orderRef: order.public_ref }));   // accounting detail: never blocks the booking
       await ev(env, order, pay, 'payment_paid', 'processing', 'paid', { captureId: res.providerCaptureId });
       return bookFlight(env, provider, order, { ...pay, status: 'paid', provider_capture_id: res.providerCaptureId });
+    }
+    if (res.status === 'authorized') {                                  // the card is HELD. The airline is asked next; the money is captured only if it confirms.
+      await ev(env, order, pay, 'payment_authorized', 'processing', null, { intentId: res.providerCaptureId });
+      return bookFlight(env, provider, order, pay, true);
     }
     if (res.status === 'pending') { await L.cas(env, 'payments', pay.id, ['processing'], { status: 'pending', ...(res.providerCaptureId ? { provider_capture_id: res.providerCaptureId } : {}) }); await ev(env, order, pay, 'payment_pending', 'processing', 'pending', { code: res.code }); return view(order, pay, 'payment_pending', res.code === 'not_approved' ? 'The payment has not been approved yet.' : 'Your payment is still being processed. Please do not pay again.'); }
     if (res.status === 'failed' || res.status === 'cancelled') {
@@ -176,6 +182,12 @@ export async function completeCheckout(env, body, depth = 0) {
 
 const reviewMsg = (o) => `We received your payment, but we need to check your booking. Please do not pay again. We will contact you soon. Your reference is ${o.public_ref}.`;
 const airlineErrorMsg = (o) => `The airline had a temporary problem while confirming your booking. Your payment was received and is safe. Please do not pay again. We are checking with the airline and will contact you soon. Your reference is ${o.public_ref}.`;
+// Hold-first checkout: while the airline has not confirmed, the customer's card is only HELD, not charged.
+const holdsFunds = (env, provider) => !!(provider && provider.holdsFunds && provider.holdsFunds(env));
+const isHeld = (env, payment) => { const a = adapterFor(payment.provider); return !!(a && a.holdsFunds && a.holdsFunds(env)) && payment.status !== 'paid' && !payment.provider_capture_id; };
+const heldReviewMsg = (o) => `We could not confirm your booking with the airline yet. Your card has not been charged: the amount is only held, and it is taken only if the airline confirms. Please do not pay again. We will contact you soon. Your reference is ${o.public_ref}.`;
+const heldAirlineErrorMsg = (o) => `The airline had a temporary problem while confirming your booking. Your card has not been charged: the amount is only held, and it is taken only if the airline confirms. Please do not pay again. We are checking with the airline and will contact you soon. Your reference is ${o.public_ref}.`;
+const notChargedMsg = 'The airline could not confirm your booking, so you have not been charged. Please try another flight.';
 const failedMsg = (p) => (p.status === 'refunded' ? 'The booking could not be completed and your payment has been refunded.' : p.status === 'refund_pending' || p.status === 'partially_refunded' ? 'The booking could not be completed. Your refund is being processed.' : 'The booking was not completed. You have not been charged.');
 function confirmedView(order, payment) {
   return view(order, payment, 'confirmed', 'Your booking is confirmed.', { bookingReference: order.booking_reference, ticketStatus: order.ticket_status, emailSent: !!order.confirmation_sent_at, liveMode: payment.mode === 'live',
@@ -187,12 +199,13 @@ async function markReview(env, order, payment, code, info) {
   await L.cas(env, 'orders', order.id, ['pending', 'processing'], { status: 'needs_review', last_error: code }).catch(() => null);
   await ev(env, order, payment, 'marked_needs_review', null, 'needs_review', { code, ...(info || {}) });
   // An airline-side error gets a clearer message. The state change and the refund rules are unchanged.
-  return view(order, payment, 'needs_review', info && info.reason === 'supplier_error' ? airlineErrorMsg(order) : reviewMsg(order));
+  const held = isHeld(env, payment);
+  return view(order, payment, 'needs_review', info && info.reason === 'supplier_error' ? (held ? heldAirlineErrorMsg(order) : airlineErrorMsg(order)) : (held ? heldReviewMsg(order) : reviewMsg(order)));
 }
 const scrub = (req) => ({ contact: { email: req.contact.email }, passengers: req.passengers.map((p) => ({ type: p.type, firstName: p.firstName, lastName: p.lastName })), route: req.route });
 
 // ---------------------------------------------------------------- 3. book with Duffel (only after the payment is recorded as paid)
-async function bookFlight(env, provider, order, payment) {
+async function bookFlight(env, provider, order, payment, held) {
   const claimed = await L.cas(env, 'orders', order.id, ['pending'], { status: 'processing', attempts: order.attempts + 1 });
   if (!claimed) { const o = await L.find(env, 'orders', `id=eq.${order.id}`); return o.status === 'confirmed' ? confirmedView(o, payment) : view(o, payment, o.status === 'needs_review' ? 'needs_review' : 'processing', o.status === 'needs_review' ? reviewMsg(o) : 'We are processing your booking. Please do not pay again.'); }
   order = claimed; const req = order.booking_request;
@@ -202,10 +215,28 @@ async function bookFlight(env, provider, order, payment) {
   if (off.outcome === 'expired' || Number(off.offer.total) !== Number(order.fare_amount)) result = { outcome: 'rejected', message: 'The fare changed or expired.' };
   else { const map = D.mapPassengers(off.offer, req); result = map.ok ? await D.createOrder(env, { offerId: order.offer_id, passengers: map.list, amount: off.offer.total, currency: off.offer.currency }) : { outcome: 'rejected', message: map.error }; }
 
-  if (result.outcome === 'confirmed') return confirmOrder(env, order, payment, result.order);
+  // Held card: take the money first (it is already reserved). If that cannot be done, the booking is NOT confirmed and a person checks.
+  const finish = async (dOrder, recovered) => {
+    if (!held) return confirmOrder(env, order, payment, dOrder, recovered);
+    const c = await settleHold(env, order, payment, dOrder);
+    if (!c.ok) return markReview(env, order, payment, 'capture_failed_after_booking', { reason: c.code });
+    return confirmOrder(env, order, c.payment, dOrder, recovered);
+  };
+  if (result.outcome === 'confirmed') return finish(result.order);
   if (result.outcome === 'rejected') {                       // Duffel clearly refused: no booking exists, so refunding is safe
     await L.cas(env, 'orders', order.id, ['processing'], { status: 'failed', last_error: result.message });
     await ev(env, order, payment, 'booking_rejected', 'processing', 'failed', { message: result.message, ...(result.info || {}) });
+    if (held) {                                                // nothing was charged: let go of the hold, no refund and no fee lost
+      const rel = await provider.release(env, { providerPaymentId: payment.provider_payment_id, paymentId: payment.id }).catch(() => ({ status: 'unknown' }));
+      if (rel.status === 'released') {
+        await L.cas(env, 'payments', payment.id, ['processing'], { status: 'cancelled', failure_code: 'booking_rejected_hold_released' });
+        await ev(env, order, payment, 'hold_released', 'processing', 'cancelled', { reason: 'booking_rejected' });
+        return view(order, payment, 'failed', notChargedMsg);
+      }
+      await L.cas(env, 'payments', payment.id, ['processing'], { status: 'needs_review', failure_code: 'hold_release_failed' });
+      await ev(env, order, payment, 'hold_release_failed', 'processing', 'needs_review', { status: rel.status });
+      return view(order, payment, 'needs_review', 'The airline could not confirm your booking. Your card has not been charged. We are releasing the hold and will contact you soon. Your reference is ' + order.public_ref + '.');
+    }
     const rf = await refundPayment(env, { paymentId: payment.id, reason: 'booking rejected by supplier', requestedBy: 'system', idempotencyKey: 'auto-' + payment.id }).catch((e) => ({ error: e }));
     const done = rf && rf.status === 'completed';
     return view(order, payment, done ? 'refunded' : 'failed', done ? 'The airline could not confirm your booking, so your payment has been refunded.' : `The airline could not confirm your booking. Your refund is being processed. Reference ${order.public_ref}.`);
@@ -219,11 +250,44 @@ async function bookFlight(env, provider, order, payment) {
   if (found.outcome !== 'found' && info && (info.reason === 'accepted_pending' || info.reason === 'timeout')) {
     for (let i = 0; i < 3 && found.outcome !== 'found'; i++) { await new Promise((r) => setTimeout(r, 2000)); found = await look(); }
   }
-  if (found.outcome === 'found') return confirmOrder(env, order, payment, found.order, true);
+  if (found.outcome === 'found') return finish(found.order, true);
   return markReview(env, order, payment, 'booking_outcome_unknown', info);
 }
 
+// If the customer's card is only HELD, take the money now. Does nothing when the payment is already paid or the provider has no hold on it.
+// Never captures more than the hold, and only when the provider itself says the hold is in place.
+async function settleHold(env, order, payment, dOrder) {
+  if (payment.status === 'paid') return { ok: true, payment };
+  const ad = adapterFor(payment.provider), cfg = configuredProvider(env, undefined, payment.provider);
+  if (!ad || !ad.capture || !cfg.provider || !payment.provider_payment_id) return { ok: true, payment };
+  const a = { providerPaymentId: payment.provider_payment_id, paymentId: payment.id, amount: Number(payment.amount), currency: payment.currency, formatted: ad.formatAmount(Number(payment.amount), payment.currency) };
+  let st; try { st = await ad.getPaymentStatus(env, a); } catch (e) { st = { status: 'unknown' }; }
+  if (st.status === 'paid') {                                  // captured earlier (for example by a retry): just record it
+    await L.cas(env, 'payments', payment.id, ['processing', 'needs_review'], { status: 'paid', provider_capture_id: st.providerCaptureId, failure_code: null }).catch(() => null);
+    return { ok: true, payment: { ...payment, status: 'paid', provider_capture_id: st.providerCaptureId } };
+  }
+  if (st.status !== 'authorized') return { ok: true, payment };      // no hold: leave the old behaviour untouched
+  if (dOrder) await L.patch(env, 'orders', order.id, { duffel_order_id: dOrder.id, booking_reference: dOrder.booking_reference }).catch(() => null);   // so staff can find the airline booking if the capture fails
+  const r = await ad.capture(env, a);
+  if (r.status !== 'paid' || !r.providerCaptureId) {
+    logErr({ event: 'BOOKED_BUT_CAPTURE_FAILED', orderRef: order.public_ref, paymentId: payment.id, duffelOrderId: dOrder && dOrder.id, code: r.code || r.status });
+    await L.cas(env, 'payments', payment.id, ['processing'], { status: 'needs_review', failure_code: 'capture_failed' }).catch(() => null);
+    await ev(env, order, payment, 'capture_failed', null, 'needs_review', { status: r.status, code: r.code, duffelOrderId: dOrder && dOrder.id });
+    return { ok: false, code: r.code || r.status };
+  }
+  try { await L.cas(env, 'payments', payment.id, ['processing', 'needs_review'], { status: 'paid', provider_capture_id: r.providerCaptureId, failure_code: null }); }
+  catch (e) { logErr({ event: 'PAID_BUT_NOT_RECORDED', orderRef: order.public_ref, paymentId: payment.id, captureId: r.providerCaptureId, code: e.code }); }
+  if (r.fee || r.card) await L.patch(env, 'payments', payment.id, { ...(r.fee ? { provider_fee: r.fee.amount, provider_fee_currency: r.fee.currency, provider_net: r.fee.net } : {}), ...(r.card ? { card_country: r.card.country, card_network: r.card.network } : {}) }).catch(() => null);
+  await ev(env, order, payment, 'payment_captured', 'processing', 'paid', { captureId: r.providerCaptureId });
+  return { ok: true, payment: { ...payment, status: 'paid', provider_capture_id: r.providerCaptureId } };
+}
+
 export async function confirmOrder(env, order, payment, duffelOrder, recovered) {
+  if (payment && payment.status !== 'paid') {                  // staff paths (reconcile, link, retry): a held card must be captured before the booking is shown as confirmed
+    const c = await settleHold(env, order, payment, duffelOrder);
+    if (!c.ok) throw new Fail(409, 'The airline booking exists, but the held payment could not be captured. The order stays in review. Check the payment in Stripe.');
+    payment = c.payment;
+  }
   let saved = true;
   try { await L.cas(env, 'orders', order.id, ['processing', 'needs_review'], { status: 'confirmed', duffel_order_id: duffelOrder.id, booking_reference: duffelOrder.booking_reference, ticket_status: D.ticketState(duffelOrder), last_error: null, booking_request: scrub(order.booking_request) }); }
   catch (e) { saved = false; logErr({ event: 'BOOKED_BUT_NOT_RECORDED', orderRef: order.public_ref, duffelOrderId: duffelOrder.id, pnr: duffelOrder.booking_reference, code: e.code }); }
@@ -337,7 +401,12 @@ export async function retryBooking(env, orderId) {
   if (order.status !== 'needs_review') throw new Fail(409, 'This order is not waiting for review.');
   if (order.duffel_order_id) throw new Fail(409, 'This order already has a Duffel booking. Use "Link a Duffel booking".');
   const payment = await L.find(env, 'payments', `order_id=eq.${order.id}&order=created_at.desc`);
-  if (!payment || payment.status !== 'paid') throw new Fail(409, 'The payment is not recorded as paid, so no booking will be made.');
+  let funded = !!payment && payment.status === 'paid';
+  if (!funded && payment) {                                      // a held card counts: the provider itself must say the hold is in place
+    const ad = adapterFor(payment.provider);
+    if (ad && ad.capture) { let st; try { st = await ad.getPaymentStatus(env, { providerPaymentId: payment.provider_payment_id, paymentId: payment.id, amount: Number(payment.amount), currency: payment.currency, formatted: ad.formatAmount(Number(payment.amount), payment.currency) }); } catch (e) { st = { status: 'unknown' }; } funded = st.status === 'authorized'; }
+  }
+  if (!funded) throw new Fail(409, 'The payment is not recorded as paid or held, so no booking will be made.');
   const req = order.booking_request;
   if (!req || !req.passengers || !req.passengers.length || !req.passengers[0].firstName || !req.contact) throw new Fail(409, 'The traveler details are no longer stored, so this order cannot be booked again.');
   const last = await L.find(env, 'payment_events', `order_id=eq.${order.id}&event_type=eq.admin_retry_booking&order=created_at.desc`);

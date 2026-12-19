@@ -46,7 +46,10 @@ function normalize(i, a) {
     case 'processing': return { status: 'pending', code: 'processing' };
     case 'requires_action': return { status: 'pending', code: 'requires_action' };                 // 3D Secure / wallet step still in progress
     case 'requires_confirmation': return { status: 'pending', code: 'requires_confirmation' };
-    case 'requires_capture': return { status: 'pending', code: 'requires_capture' };              // authorized only: never treated as paid
+    case 'requires_capture': {                                                                     // money is HELD on the card, not taken. NOT paid: the server captures it only after the airline confirms.
+      const ch = i.latest_charge && typeof i.latest_charge === 'object' ? i.latest_charge : null, card = ch && ch.payment_method_details && ch.payment_method_details.card;
+      return { status: 'authorized', providerCaptureId: i.id, card: card ? { country: card.country || null, network: card.brand || null, threeDS: card.three_d_secure ? card.three_d_secure.result : null } : null };
+    }
     case 'requires_payment_method': return { status: 'pending', code: i.last_payment_error ? 'card_declined' : 'no_card' };   // not paid yet; the customer may try another method
     default: return { status: 'unknown' };
   }
@@ -84,7 +87,7 @@ function normalizeEvent(ev) {
 export const stripe = {
   id: 'stripe',
   label: 'Card, Apple Pay, Google Pay',
-  capabilities: { authorizeCapture: false, partialRefund: true, webhooks: true, flow: 'stripe-payment-element' },
+  capabilities: { authorizeCapture: true, partialRefund: true, webhooks: true, flow: 'stripe-payment-element' },
   configProblem(env, mode) {
     const sk = env.STRIPE_SECRET_KEY, pk = env.STRIPE_PUBLISHABLE_KEY;
     if (!sk || !pk) return 'Stripe keys are missing (STRIPE_SECRET_KEY and STRIPE_PUBLISHABLE_KEY)';
@@ -95,6 +98,8 @@ export const stripe = {
     if (mode === 'live' && String(env.STRIPE_LIVE_OK) !== 'true') return 'Stripe live mode is not confirmed (set STRIPE_LIVE_OK=true only after Stripe has approved your business in writing)';
     return null;
   },
+  // Hold first, capture after the airline confirms. Switch off only with STRIPE_HOLD=off (then the card is charged at once, as before).
+  holdsFunds: (env) => String(env.STRIPE_HOLD || 'on').toLowerCase() !== 'off',
   webhookConfigured: (env) => !!env.STRIPE_WEBHOOK_SECRET,
   supportsCurrency: (c) => !UNSUPPORTED.has(String(c).toUpperCase()),
   formatAmount: (n, c) => String(toMinor(n, c)),                                           // Stripe's smallest currency unit
@@ -107,6 +112,7 @@ export const stripe = {
   async createPayment(env, a) {
     const params = { amount: String(a.formatted), currency: String(a.currency).toLowerCase(), 'automatic_payment_methods[enabled]': 'true',      // NOTE: no payment_method_types, ever
       'metadata[payment_id]': a.paymentId, 'metadata[order_ref]': a.orderRef, description: `Get2Fly flight booking ${a.orderRef}` };
+    if (String(env.STRIPE_HOLD || 'on').toLowerCase() !== 'off') params.capture_method = 'manual';      // hold the amount; it is captured only when the airline confirms
     const t = String(env.STRIPE_REQUEST_3DS || 'any').toLowerCase();                       // "any" asks for 3D Secure whenever the card supports it; "automatic" lets Stripe decide
     if (t === 'any' || t === 'challenge') params['payment_method_options[card][request_three_d_secure]'] = t;
     const r = await call(env, '/v1/payment_intents', 'POST', params, 'create-' + a.paymentId);
@@ -114,6 +120,19 @@ export const stripe = {
   },
   confirmPayment: (env, a) => inspect(env, a),       // Stripe.js confirms in the browser; the server only verifies
   getPaymentStatus: (env, a) => inspect(env, a),
+  // Takes the held money. Same amount as the hold (never more). Idempotent: a repeated call cannot capture twice.
+  async capture(env, a) {
+    const r = await call(env, `/v1/payment_intents/${enc(a.providerPaymentId)}/capture`, 'POST', { amount_to_capture: String(a.formatted) }, 'capture-' + a.paymentId);
+    if (unknown(r) || !r.ok) { const s = await inspect(env, a); return s.status === 'paid' ? s : (unknown(r) ? { status: 'unknown' } : { status: 'failed', code: 'capture_rejected' }); }
+    return inspect(env, a);
+  },
+  // Lets go of the hold: the customer is never charged. Safe to repeat.
+  async release(env, a) {
+    const r = await call(env, `/v1/payment_intents/${enc(a.providerPaymentId)}/cancel`, 'POST', { cancellation_reason: 'requested_by_customer' }, 'release-' + a.paymentId);
+    if (unknown(r)) return { status: 'unknown' };
+    if (r.ok) return { status: 'released' };
+    const s = await inspect(env, a); return s.status === 'cancelled' ? { status: 'released' } : { status: 'failed', code: 'release_rejected' };
+  },
   async refundPayment(env, a) {
     const r = await call(env, '/v1/refunds', 'POST', { payment_intent: a.providerCaptureId, amount: String(toMinor(a.amount, a.currency)), 'metadata[refund_key]': a.idempotencyKey }, a.idempotencyKey);
     if (unknown(r)) return { status: 'unknown' };

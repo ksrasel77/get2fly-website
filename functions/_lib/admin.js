@@ -88,8 +88,9 @@ const allowed = (order, payments, role) => {
   if (pay) a.push('verify_payment');
   if (order.status === 'confirmed' && order.duffel_order_id) a.push('resend_email');
   if (role === 'admin') {
-    if (order.status === 'needs_review') { a.push('reconcile'); if (pay && pay.status === 'paid') { a.push('link_duffel_order'); if (!order.duffel_order_id) a.push('retry_booking'); } }
+    if (order.status === 'needs_review') { a.push('reconcile'); if (pay && ['paid', 'needs_review', 'processing'].includes(pay.status)) { a.push('link_duffel_order'); if (!order.duffel_order_id) a.push('retry_booking'); } }
     if (pay && pay.status === 'needs_review') a.push('resolve_payment');
+    if (order.status === 'needs_review' && pay && ['needs_review', 'processing'].includes(pay.status)) a.push('release_hold');
     if (order.status === 'needs_review' && pay && pay.status !== 'needs_review') a.push('close_failed');
     if (pay && ['paid', 'partially_refunded'].includes(pay.status) && pay.provider_capture_id) a.push('refund');
   }
@@ -113,7 +114,7 @@ export async function action(env, staff, body) {
   const target = order || (payment && await L.find(env, 'orders', `id=eq.${payment.order_id}`));
   if (!target) throw new Fail(404, 'Not found.');
   const allowedNow = allowed(target, payment ? [payment] : [], staff.role);
-  if (!['add_note', 'verify_payment', 'resend_email', 'reconcile', 'retry_booking', 'link_duffel_order', 'resolve_payment', 'close_failed', 'refund'].includes(act)) throw new Fail(400, 'Unknown action.');
+  if (!['add_note', 'verify_payment', 'resend_email', 'reconcile', 'retry_booking', 'link_duffel_order', 'resolve_payment', 'release_hold', 'close_failed', 'refund'].includes(act)) throw new Fail(400, 'Unknown action.');
   if (!allowedNow.includes(act)) throw new Fail(staff.role === 'support' && !['add_note', 'verify_payment', 'resend_email'].includes(act) ? 403 : 409, 'That action is not available for this order right now.');
 
   if (act === 'add_note') { await audit(env, staff, target, payment, 'admin_note', { note: note(body.note) }); return { ok: true }; }
@@ -163,6 +164,20 @@ export async function action(env, staff, body) {
     await audit(env, staff, target, payment, 'admin_resolve_payment', { to, providerSays: r.status, note: why });
     const done = await L.cas(env, 'payments', payment.id, ['needs_review'], to === 'paid' ? { status: 'paid', provider_capture_id: r.providerCaptureId, failure_code: null } : { status: to, failure_code: 'admin_' + to });
     if (!done) throw new Fail(409, 'This payment changed in the meantime. Please reload.'); return { ok: true, status: to };
+  }
+
+  if (act === 'release_hold') {                                   // the customer's card was only HELD: let it go, so the customer is not charged
+    const why = note(body.note, 5), ad = adapterFor(payment.provider);
+    if (!ad || !ad.release) throw new Fail(409, 'This payment method has no hold to release.');
+    if (target.duffel_order_id) throw new Fail(409, 'This order has an airline booking. Link or cancel that booking first; do not release the hold.');
+    const a = { providerPaymentId: payment.provider_payment_id, paymentId: payment.id, amount: Number(payment.amount), currency: payment.currency, formatted: ad.formatAmount(Number(payment.amount), payment.currency) };
+    let st; try { st = await ad.getPaymentStatus(env, a); } catch (e) { st = { status: 'unknown' }; }
+    if (st.status !== 'authorized') throw new Fail(409, `The provider does not show a hold on this payment (it says: ${st.status}).`);
+    await audit(env, staff, target, payment, 'admin_release_hold', { note: why });
+    const r = await ad.release(env, a); if (r.status !== 'released') throw new Fail(503, 'The hold could not be released yet. Try again, or release it in the Stripe dashboard.');
+    await L.cas(env, 'payments', payment.id, ['needs_review', 'processing'], { status: 'cancelled', failure_code: 'admin_hold_released' });
+    await L.cas(env, 'orders', target.id, ['needs_review'], { status: 'failed', last_error: 'hold released by staff' });
+    return { ok: true, nextStep: 'The hold is released. The customer was not charged.' };
   }
 
   if (act === 'close_failed') {                                   // staff confirmed no booking exists: close the order (refund separately if money was taken)
