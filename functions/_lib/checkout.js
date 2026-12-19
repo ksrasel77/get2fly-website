@@ -175,6 +175,7 @@ export async function completeCheckout(env, body, depth = 0) {
 }
 
 const reviewMsg = (o) => `We received your payment, but we need to check your booking. Please do not pay again. We will contact you soon. Your reference is ${o.public_ref}.`;
+const airlineErrorMsg = (o) => `The airline had a temporary problem while confirming your booking. Your payment was received and is safe. Please do not pay again. We are checking with the airline and will contact you soon. Your reference is ${o.public_ref}.`;
 const failedMsg = (p) => (p.status === 'refunded' ? 'The booking could not be completed and your payment has been refunded.' : p.status === 'refund_pending' || p.status === 'partially_refunded' ? 'The booking could not be completed. Your refund is being processed.' : 'The booking was not completed. You have not been charged.');
 function confirmedView(order, payment) {
   return view(order, payment, 'confirmed', 'Your booking is confirmed.', { bookingReference: order.booking_reference, ticketStatus: order.ticket_status, emailSent: !!order.confirmation_sent_at, liveMode: payment.mode === 'live',
@@ -185,7 +186,8 @@ async function markReview(env, order, payment, code, info) {
   if (['processing', 'pending', 'authorized'].includes(payment.status)) await L.cas(env, 'payments', payment.id, ['processing', 'pending', 'authorized'], { status: 'needs_review', failure_code: code }).catch(() => null);
   await L.cas(env, 'orders', order.id, ['pending', 'processing'], { status: 'needs_review', last_error: code }).catch(() => null);
   await ev(env, order, payment, 'marked_needs_review', null, 'needs_review', { code, ...(info || {}) });
-  return view(order, payment, 'needs_review', reviewMsg(order));
+  // An airline-side error gets a clearer message. The state change and the refund rules are unchanged.
+  return view(order, payment, 'needs_review', info && info.reason === 'supplier_error' ? airlineErrorMsg(order) : reviewMsg(order));
 }
 const scrub = (req) => ({ contact: { email: req.contact.email }, passengers: req.passengers.map((p) => ({ type: p.type, firstName: p.firstName, lastName: p.lastName })), route: req.route });
 
