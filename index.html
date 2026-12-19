@@ -1477,7 +1477,7 @@ body{background:var(--bg-light);color:var(--text-main);-webkit-font-smoothing:an
 .navbar.is-solid .logo-dark,.navbar.menu-open .logo-dark{display:block}
 .navbar.is-solid .logo-light,.navbar.menu-open .logo-light{display:none}
 .nav-links{display:none;justify-content:center;gap:6px}
-.nav-links a{position:relative;color:#fff;font-weight:600;font-size:.95rem;padding:10px 14px;border-radius:10px;text-decoration:none;transition:background .2s,color .2s}
+.nav-links a{position:relative;white-space:nowrap;color:#fff;font-weight:600;font-size:.95rem;padding:10px clamp(8px,.9vw,14px);border-radius:10px;text-decoration:none;transition:background .2s,color .2s}
 .nav-links a:hover{background:rgba(255,255,255,.14);color:#fff}
 .nav-links a.active::after{content:"";position:absolute;left:14px;right:14px;bottom:3px;height:2px;border-radius:2px;background:currentColor}
 .navbar.is-solid .nav-links a,.navbar.menu-open .nav-links a{color:var(--navy)}
@@ -1509,6 +1509,8 @@ body{background:var(--bg-light);color:var(--text-main);-webkit-font-smoothing:an
 .profile-trigger{background:#fff}
 .menu-btn{display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;border-radius:12px;border:1.5px solid rgba(255,255,255,.4);background:rgba(255,255,255,.1);color:#fff;cursor:pointer}
 .navbar.is-solid .menu-btn,.navbar.menu-open .menu-btn{color:var(--navy);border-color:var(--border-color);background:#fff}
+@media(min-width:900px) and (max-width:1239px){.nav-links .nl-x1{display:none}}
+@media(min-width:900px) and (max-width:1039px){.nav-links .nl-x2{display:none}}
 @media(min-width:900px){.nav-links{display:flex}.menu-btn{display:none}.hdr-signin{display:inline-flex}}
 @media(max-width:899px){
   .nav-container{height:64px;padding:0 16px;gap:10px;grid-template-columns:1fr auto}
@@ -1863,9 +1865,9 @@ body{background:var(--bg-light);color:var(--text-main);-webkit-font-smoothing:an
         <a href="#deals">Popular Routes</a>
         <a href="/flights/">All Routes</a>
         <a href="#" data-screen="manage">Manage Booking</a>
-        <a href="#why-us">Why Get2Fly</a>
-        <a href="#how">How It Works</a>
-        <a href="#faq">FAQ</a>
+        <a href="#why-us" class="nl-x1">Why Get2Fly</a>
+        <a href="#how" class="nl-x1">How It Works</a>
+        <a href="#faq" class="nl-x2">FAQ</a>
         <a href="contact.html">Contact</a>
       </nav>
 
