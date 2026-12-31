@@ -1,4 +1,9 @@
-// Duffel (flight supplier) access. Nothing in here knows about payment providers.
+// Duffel flight supplier. Nothing in here knows about payment providers.
+// This file follows the supplier interface described in suppliers/index.js. Other suppliers (e.g. Mystifly) must offer the same functions
+// and return orders in the same shape the app already uses (the "common order shape", which is Duffel's order shape today).
+export const name = 'duffel';
+export const configured = (env) => !!env.DUFFEL_TOKEN;
+export const mode = (env) => (String(env.DUFFEL_TOKEN || '').startsWith('duffel_live_') ? 'live' : 'test');
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/, PHONE = /^\+\d{7,15}$/, NAME = /^[A-Za-z][A-Za-z '\-]{0,39}$/, DAY = /^\d{4}-\d{2}-\d{2}$/;
 const hdr = (env, withBody) => ({ Authorization: `Bearer ${env.DUFFEL_TOKEN}`, 'Duffel-Version': 'v2', Accept: 'application/json', ...(withBody ? { 'Content-Type': 'application/json' } : {}) });
 const isChild = (x) => x.type === 'child' || (x.age != null && x.age < 18);
@@ -103,5 +108,58 @@ export async function getOrder(env, id) {
     if (r.status === 404) return { outcome: 'none' };
     if (!r.ok || !j) return { outcome: 'unavailable' };
     return { outcome: 'ok', order: j.data };
+  } catch (e) { return { outcome: 'unavailable' }; }
+}
+
+// ---- Search (moved here from /api/search and /api/price so the endpoints do not depend on one supplier) ----
+// q: { origin, destination, departureDate, returnDate?, adults, kids, cabin }. Children are searched as age 8 until real ages are collected at checkout.
+const searchBody = (q) => {
+  const slices = [{ origin: q.origin, destination: q.destination, departure_date: q.departureDate }];
+  if (q.returnDate) slices.push({ origin: q.destination, destination: q.origin, departure_date: q.returnDate });
+  return JSON.stringify({ data: { slices, passengers: [...Array(q.adults).fill({ type: 'adult' }), ...Array(q.kids).fill({ age: 8 })], cabin_class: q.cabin } });
+};
+const sliceView = (s) => {
+  const g = s.segments || [], a = g[0], z = g[g.length - 1];
+  return { from: a.origin.iata_code, to: z.destination.iata_code, dep: a.departing_at, arr: z.arriving_at, duration: s.duration, stops: g.length - 1,
+    via: g.slice(0, -1).map((x) => x.destination.iata_code), flights: g.map((x) => ((x.marketing_carrier || {}).iata_code || '') + x.marketing_carrier_flight_number).join(', ') };
+};
+// Returns { ok:true, liveMode, requestId, offers } or { ok:false, status, error }
+export async function search(env, q) {
+  try {
+    const r = await fetch('https://api.duffel.com/air/offer_requests?return_offers=true&supplier_timeout=12000', { method: 'POST', headers: hdr(env, true), body: searchBody(q) });
+    const j = await r.json();
+    if (!r.ok) { const m = j && j.errors && j.errors[0] && j.errors[0].message; return { ok: false, status: r.status >= 500 ? 502 : 400, error: m ? String(m).slice(0, 140) : 'Search failed. Please try again.' }; }
+    const d = j.data || {};
+    const offers = (d.offers || []).sort((a, c) => parseFloat(a.total_amount) - parseFloat(c.total_amount)).slice(0, 40).map((o) => {
+      const sl = (o.slices || []).map(sliceView), p0 = (((o.slices || [])[0] || {}).segments || [])[0], pax = (p0 && p0.passengers && p0.passengers[0]) || {};
+      const bag = { checked: 0, carryOn: 0 };
+      (pax.baggages || []).forEach((x) => { if (x.type === 'checked') bag.checked += x.quantity; if (x.type === 'carry_on') bag.carryOn += x.quantity; });
+      const rf = o.conditions && o.conditions.refund_before_departure;
+      return { id: o.id, price: o.total_amount, currency: o.total_currency, airline: (o.owner || {}).name, code: (o.owner || {}).iata_code, logo: (o.owner || {}).logo_symbol_url || null,
+        cabin: pax.cabin_class_marketing_name || null, baggage: bag, refundable: rf ? !!rf.allowed : null, docsRequired: !!o.passenger_identity_documents_required, expires: o.expires_at, slices: sl };
+    });
+    return { ok: true, liveMode: !!d.live_mode, requestId: d.id, offers };
+  } catch (e) { return { ok: false, status: 502, error: 'Search is temporarily unavailable. Please try again.' }; }
+}
+// Cheapest fare only (price graph). Returns { ok:true, price, currency } or { ok:false, status }
+export async function cheapest(env, q) {
+  try {
+    const r = await fetch('https://api.duffel.com/air/offer_requests?return_offers=true&supplier_timeout=8000', { method: 'POST', headers: hdr(env, true), body: searchBody(q) });
+    const j = await r.json();
+    if (!r.ok) return { ok: false, status: r.status >= 500 ? 502 : 400 };
+    let best = null;
+    for (const o of (j.data && j.data.offers) || []) { const p = parseFloat(o.total_amount); if (!isNaN(p) && (!best || p < best.p)) best = { p, c: o.total_currency }; }
+    return { ok: true, price: best ? best.p.toFixed(2) : null, currency: best ? best.c : null };
+  } catch (e) { return { ok: false, status: 502 }; }
+}
+// Finds a booking by airline reference + last name (Manage Booking, resend email). Returns { outcome:'ok', order } | { outcome:'none' } | { outcome:'unavailable' }
+export async function findBooking(env, ref, lastNameNorm) {
+  try {
+    const r = await fetch(`https://api.duffel.com/air/orders?booking_reference=${encodeURIComponent(ref)}&limit=10`, { headers: hdr(env) });
+    const j = await r.json();
+    if (!r.ok) return { outcome: 'unavailable' };
+    const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z]/g, '');
+    const o = (j.data || []).find((x) => (x.passengers || []).some((p) => norm(p.family_name) === lastNameNorm));
+    return o ? { outcome: 'ok', order: o } : { outcome: 'none' };
   } catch (e) { return { outcome: 'unavailable' }; }
 }

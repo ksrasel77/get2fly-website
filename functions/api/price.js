@@ -1,13 +1,14 @@
 import { guard } from '../_lib/http.js';
+import { getSupplier } from '../_lib/suppliers/index.js';
 // Cloudflare Pages Function: cheapest price for one date (used by the price graph).  URL: /api/price
-// One call = one Duffel search. Results are cached for 30 minutes so repeat views cost nothing.
+// One call = one supplier search. Results are cached for 30 minutes so repeat views cost nothing.
 const CABINS = { economy: 'economy', premium: 'premium_economy', 'premium economy': 'premium_economy', premium_economy: 'premium_economy', business: 'business', first: 'first' };
 const json = (code, obj) => new Response(JSON.stringify(obj), { status: code, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 
 export async function onRequestPost({ request, env }) {
   { const bad = guard(request, env); if (bad) return bad; }
-  const token = env.DUFFEL_TOKEN;
-  if (!token) return json(500, { error: 'Prices are not configured yet.' });
+  let S; try { S = getSupplier(env); } catch (e) { return json(500, { error: 'Prices are not configured yet.' }); }
+  if (!S.configured(env)) return json(500, { error: 'Prices are not configured yet.' });
   let b;
   try { b = await request.json(); } catch (e) { return json(400, { error: 'Invalid request.' }); }
   const iata = /^[A-Z]{3}$/, day = /^\d{4}-\d{2}-\d{2}$/;
@@ -27,25 +28,10 @@ export async function onRequestPost({ request, env }) {
     if (hit) return json(200, await hit.json());
   } catch (e) { cache = null; }
 
-  const slices = [{ origin, destination: dest, departure_date: b.departureDate }];
-  if (b.returnDate) slices.push({ origin: dest, destination: origin, departure_date: b.returnDate });
-  const passengers = [...Array(adults).fill({ type: 'adult' }), ...Array(kids).fill({ age: 8 })];
-  try {
-    const r = await fetch('https://api.duffel.com/air/offer_requests?return_offers=true&supplier_timeout=8000', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Duffel-Version': 'v2', 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ data: { slices, passengers, cabin_class: cabin } })
-    });
-    const j = await r.json();
-    if (!r.ok) return json(r.status >= 500 ? 502 : 400, { error: 'Price lookup failed.' });
-    const offers = (j.data && j.data.offers) || [];
-    let best = null;
-    for (const o of offers) { const p = parseFloat(o.total_amount); if (!isNaN(p) && (!best || p < best.p)) best = { p, c: o.total_currency }; }
-    const out = { price: best ? best.p.toFixed(2) : null, currency: best ? best.c : null };
-    if (cache) { try { await cache.put(key, new Response(JSON.stringify(out), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=1800' } })); } catch (e) { /* ignore */ } }
-    return json(200, out);
-  } catch (e) {
-    return json(502, { error: 'Price lookup failed.' });
-  }
+  const r = await S.cheapest(env, { origin, destination: dest, departureDate: b.departureDate, returnDate: b.returnDate || null, adults, kids, cabin });
+  if (!r.ok) return json(r.status, { error: 'Price lookup failed.' });
+  const out = { price: r.price, currency: r.currency };
+  if (cache) { try { await cache.put(key, new Response(JSON.stringify(out), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=1800' } })); } catch (e) { /* ignore */ } }
+  return json(200, out);
 }
 export const onRequest = () => json(405, { error: 'Method not allowed.' });

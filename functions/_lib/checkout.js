@@ -4,7 +4,7 @@
 // Only this server code changes these statuses (database triggers reject illegal jumps). The browser can never mark anything paid or confirmed.
 import * as L from './ledger.js';
 import { configuredProvider, adapterFor, enabledProviderNames } from './payments/index.js';
-import * as D from './duffel.js';
+import { getSupplier, supplierOf, orderIdColumns, airlineOrderId } from './suppliers/index.js';
 import { priceQuote, PricingError } from './pricing.js';
 import { sendConfirmation } from './email.js';
 import { Fail } from './http.js';
@@ -28,6 +28,8 @@ const methodLabel = (p) => (adapterFor(p.provider) || {}).label || p.provider;
 const canon = (v) => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map((kk) => [kk, x[kk]])) : x));
 const notReady = (why, name) => { logErr({ event: 'payments_not_ready', provider: name, reason: why }); return new Fail(503, 'Online payment is not available right now. Please contact us on WhatsApp.'); };
 // The browser may only choose among the methods enabled on the server.
+// The supplier used for NEW bookings (SUPPLIER setting). Existing orders use the supplier saved on them (supplierOf).
+function currentSupplier(env) { try { return getSupplier(env); } catch (e) { throw notReady(e.message); } }
 function pickProvider(env, requested) {
   const enabled = enabledProviderNames(env), name = requested ? String(requested).toLowerCase() : enabled[0];
   if (!enabled.includes(name)) throw new Fail(400, 'This payment method is not available.');
@@ -35,15 +37,15 @@ function pickProvider(env, requested) {
   if (!cfg.provider) throw notReady(cfg.error, name);
   return cfg.provider;
 }
-function priced(env, provider, offer) {
-  try { return priceQuote(env, { supplier: offer.total, base: offer.base, tax: offer.tax, currency: offer.currency, travelers: offer.passengers.length, provider: provider.name, cabin: offer.cabin, route: offer.route }); }
+function priced(env, provider, offer, source) {
+  try { return priceQuote(env, { source, supplier: offer.total, base: offer.base, tax: offer.tax, currency: offer.currency, travelers: offer.passengers.length, provider: provider.name, cabin: offer.cabin, route: offer.route }); }
   catch (e) {
     if (!(e instanceof PricingError)) throw e;
     logErr({ event: 'pricing_error', code: e.code, currency: offer.currency });
     throw new Fail(e.code === 'currency_unsupported' || e.code === 'fee_too_high' ? 400 : 503, e.code === 'currency_unsupported' ? 'Online booking is not available in this currency yet. Please contact us on WhatsApp.' : 'This fare cannot be priced online right now.', { code: e.code });
   }
 }
-async function freshOffer(env, offerId) {
+async function freshOffer(env, offerId, D) {
   const off = await D.getOffer(env, offerId);
   if (off.outcome === 'expired') throw new Fail(410, 'This fare has expired. Please search again.', { code: 'offer_expired' });
   if (off.outcome !== 'ok') throw new Fail(503, 'The airline service is temporarily unavailable. Please try again.');
@@ -54,9 +56,9 @@ const money2 = (n) => (n == null ? null : two(n));
 // What the customer sees BEFORE paying: itemized price, the airline's fare rules and baggage. Everything is computed here, never in the browser.
 export async function buildQuote(env, body) {
   const offerId = String(body.offerId || ''); if (!offerId || offerId.length > 120) throw new Fail(400, 'Invalid request.');
-  const provider = pickProvider(env, body.provider), offer = await freshOffer(env, offerId);
+  const D = currentSupplier(env), provider = pickProvider(env, body.provider), offer = await freshOffer(env, offerId, D);
   if (!provider.supportsCurrency(offer.currency)) throw new Fail(400, `Payments in ${offer.currency} are not supported for this fare.`, { code: 'currency_unsupported' });
-  const q = priced(env, provider, offer);
+  const q = priced(env, provider, offer, D.name);
   return { offerId, provider: provider.name, currency: q.currency, travelers: offer.passengers.length, expiresAt: offer.expiresAt || null, airline: offer.airline, cabin: offer.cabinName || offer.cabin,
     price: { baseFare: money2(q.baseFare), taxes: money2(q.taxes), supplierTotal: two(q.supplier), serviceFee: two(q.serviceFee), total: two(q.total) },
     conditions: offer.conditions, baggage: offer.slices.map((x) => ({ from: x.from, to: x.to, checked: x.baggage.checked, carryOn: x.baggage.carryOn })) };
@@ -66,7 +68,7 @@ export async function startCheckout(env, body) {
   if (!L.ledgerReady(env)) throw notReady('ledger not configured');
   const provider = pickProvider(env, body.provider), key = String(body.idempotencyKey || ''), offerId = String(body.offerId || ''), quoted = Number(body.quotedTotal);
   if (!KEY.test(key) || !offerId || offerId.length > 120 || !(quoted > 0)) throw new Fail(400, 'Invalid request.');
-  const v = D.validateRequest(body); if (!v.ok) throw new Fail(400, v.error);
+  const D = currentSupplier(env), v = D.validateRequest(body); if (!v.ok) throw new Fail(400, v.error);
 
   let order = await L.find(env, 'orders', `idempotency_key=eq.${encodeURIComponent(key)}`);
   if (order) {                                               // same checkout sent again (double click, retry, second tab, refresh)
@@ -81,13 +83,13 @@ export async function startCheckout(env, body) {
     throw new Fail(409, 'This checkout has already been used. Please check your booking status or refresh the page.', { orderRef: order.public_ref, paymentId: pay && pay.id });
   }
 
-  const offer = await freshOffer(env, offerId), map = D.mapPassengers(offer, v.clean);
+  const offer = await freshOffer(env, offerId, D), map = D.mapPassengers(offer, v.clean);
   if (!map.ok) throw new Fail(400, map.error);              // find problems BEFORE taking money
   if (!provider.supportsCurrency(offer.currency)) throw new Fail(400, `Payments in ${offer.currency} are not supported for this fare.`);
-  const q = priced(env, provider, offer), total = q.total;
+  const q = priced(env, provider, offer, D.name), total = q.total;
   if (Math.abs(quoted - total) > 0.005) throw new Fail(409, 'The price changed since you last looked. Please review the new total.', { code: 'price_changed', newTotal: two(total) });   // the customer must pay exactly what they saw
 
-  const row = { public_ref: newRef(), idempotency_key: key, offer_id: offerId, amount: two(total), fare_amount: two(q.supplier), fee_amount: two(q.serviceFee), currency: offer.currency, travelers: offer.passengers.length, booking_request: { ...v.clean, route: offer.route } };
+  const row = { public_ref: newRef(), idempotency_key: key, offer_id: offerId, supplier: D.name, amount: two(total), fare_amount: two(q.supplier), fee_amount: two(q.serviceFee), currency: offer.currency, travelers: offer.passengers.length, booking_request: { ...v.clean, route: offer.route } };
   try { order = await L.insert(env, 'orders', row); }
   catch (e) {
     if (e.code !== 'conflict') throw e;
@@ -135,7 +137,7 @@ export async function completeCheckout(env, body, depth = 0) {
 
   if (payment.status === 'pending' || payment.status === 'authorized') {
     // Before taking money: is the fare still valid and unchanged?
-    const off = await D.getOffer(env, order.offer_id);
+    const off = await supplierOf(order).getOffer(env, order.offer_id);
     if (off.outcome === 'unavailable') throw new Fail(503, 'The airline service is temporarily unavailable. You have not been charged. Please try again.');
     if (off.outcome === 'expired' || Number(off.offer.total) !== Number(order.fare_amount)) {
       const hp = configuredProvider(env, undefined, payment.provider).provider;
@@ -208,7 +210,7 @@ const scrub = (req) => ({ contact: { email: req.contact.email }, passengers: req
 async function bookFlight(env, provider, order, payment, held) {
   const claimed = await L.cas(env, 'orders', order.id, ['pending'], { status: 'processing', attempts: order.attempts + 1 });
   if (!claimed) { const o = await L.find(env, 'orders', `id=eq.${order.id}`); return o.status === 'confirmed' ? confirmedView(o, payment) : view(o, payment, o.status === 'needs_review' ? 'needs_review' : 'processing', o.status === 'needs_review' ? reviewMsg(o) : 'We are processing your booking. Please do not pay again.'); }
-  order = claimed; const req = order.booking_request;
+  order = claimed; const req = order.booking_request, D = supplierOf(order);
   const off = await D.getOffer(env, order.offer_id);
   if (off.outcome === 'unavailable') return markReview(env, order, payment, 'duffel_unavailable_after_payment');
   let result;
@@ -267,7 +269,7 @@ async function settleHold(env, order, payment, dOrder) {
     return { ok: true, payment: { ...payment, status: 'paid', provider_capture_id: st.providerCaptureId } };
   }
   if (st.status !== 'authorized') return { ok: true, payment };      // no hold: leave the old behaviour untouched
-  if (dOrder) await L.patch(env, 'orders', order.id, { duffel_order_id: dOrder.id, booking_reference: dOrder.booking_reference }).catch(() => null);   // so staff can find the airline booking if the capture fails
+  if (dOrder) await L.patch(env, 'orders', order.id, { ...orderIdColumns(supplierOf(order), dOrder.id), booking_reference: dOrder.booking_reference }).catch(() => null);   // so staff can find the airline booking if the capture fails
   const r = await ad.capture(env, a);
   if (r.status !== 'paid' || !r.providerCaptureId) {
     logErr({ event: 'BOOKED_BUT_CAPTURE_FAILED', orderRef: order.public_ref, paymentId: payment.id, duffelOrderId: dOrder && dOrder.id, code: r.code || r.status });
@@ -283,13 +285,14 @@ async function settleHold(env, order, payment, dOrder) {
 }
 
 export async function confirmOrder(env, order, payment, duffelOrder, recovered) {
+  const D = supplierOf(order);
   if (payment && payment.status !== 'paid') {                  // staff paths (reconcile, link, retry): a held card must be captured before the booking is shown as confirmed
     const c = await settleHold(env, order, payment, duffelOrder);
     if (!c.ok) throw new Fail(409, 'The airline booking exists, but the held payment could not be captured. The order stays in review. Check the payment in Stripe.');
     payment = c.payment;
   }
   let saved = true;
-  try { await L.cas(env, 'orders', order.id, ['processing', 'needs_review'], { status: 'confirmed', duffel_order_id: duffelOrder.id, booking_reference: duffelOrder.booking_reference, ticket_status: D.ticketState(duffelOrder), last_error: null, booking_request: scrub(order.booking_request) }); }
+  try { await L.cas(env, 'orders', order.id, ['processing', 'needs_review'], { status: 'confirmed', ...orderIdColumns(D, duffelOrder.id), booking_reference: duffelOrder.booking_reference, ticket_status: D.ticketState(duffelOrder), last_error: null, booking_request: scrub(order.booking_request) }); }
   catch (e) { saved = false; logErr({ event: 'BOOKED_BUT_NOT_RECORDED', orderRef: order.public_ref, duffelOrderId: duffelOrder.id, pnr: duffelOrder.booking_reference, code: e.code }); }
   if (saved) await ev(env, order, payment, recovered ? 'booking_recovered' : 'booking_confirmed', 'processing', 'confirmed', { duffelOrderId: duffelOrder.id, ticket: D.ticketState(duffelOrder) });
   const paid = { amount: two(order.amount), currency: order.currency, fee: two(order.fee_amount), method: methodLabel(payment) };
@@ -387,7 +390,7 @@ export async function reconcileOrder(env, orderId) {
   const order = await L.find(env, 'orders', `id=eq.${orderId}`); if (!order) throw new Fail(404, 'Order not found.');
   const payment = await L.find(env, 'payments', `order_id=eq.${order.id}&order=created_at.desc`);
   if (order.status === 'confirmed') return { result: 'already_confirmed' };
-  const req = order.booking_request || {};
+  const req = order.booking_request || {}, D = supplierOf(order);
   const found = req.passengers ? await D.findRecentOrder(env, { lastName: req.passengers[0].lastName, amount: order.fare_amount, currency: order.currency, route: req.route, since: Date.parse(order.created_at) }) : { outcome: 'none' };
   if (found.outcome === 'found') { await confirmOrder(env, order, payment, found.order, true); return { result: 'booking_found_and_linked', bookingReference: found.order.booking_reference }; }
   return { result: found.outcome === 'unavailable' ? 'supplier_unavailable' : 'no_booking_found' };
@@ -399,7 +402,8 @@ export async function reconcileOrder(env, orderId) {
 export async function retryBooking(env, orderId) {
   const order = await L.find(env, 'orders', `id=eq.${orderId}`); if (!order) throw new Fail(404, 'Order not found.');
   if (order.status !== 'needs_review') throw new Fail(409, 'This order is not waiting for review.');
-  if (order.duffel_order_id) throw new Fail(409, 'This order already has a Duffel booking. Use "Link a Duffel booking".');
+  if (airlineOrderId(order)) throw new Fail(409, 'This order already has an airline booking. Use "Link a Duffel booking".');
+  const D = supplierOf(order);
   const payment = await L.find(env, 'payments', `order_id=eq.${order.id}&order=created_at.desc`);
   let funded = !!payment && payment.status === 'paid';
   if (!funded && payment) {                                      // a held card counts: the provider itself must say the hold is in place
