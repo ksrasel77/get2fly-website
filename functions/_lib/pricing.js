@@ -1,9 +1,10 @@
 // Pricing engine. Runs ONLY on the server, so a customer can never change a price or a markup.
 //
-//   customer total = ( supplier price + Duffel order cost + your net margin + fixed gateway fee ) / ( 1 - gateway percent )
+//   customer total = ( supplier price + supplier cost + your net margin + fixed gateway fee ) / ( 1 - gateway percent )
+//   supplier cost  = orderFixed + perPassengerFixed x travelers + orderPercent% of the supplier price   (each supplier has its own numbers, see DEFAULT_RULES.suppliers)
 //
 // The gateway percentage is charged on the WHOLE amount the customer pays, so the total is "grossed up".
-// That way your net margin is still what you configured AFTER Duffel's fee and the payment gateway's fee are paid.
+// That way your net margin is still what you configured AFTER the supplier's fee and the payment gateway's fee are paid.
 // All fixed amounts are written in USD and converted to the fare's currency with FX_PER_USD (override with the FX_RATES variable).
 // Change the numbers without touching code by setting the PRICING_RULES variable in Cloudflare (JSON, see docs).
 
@@ -16,7 +17,10 @@ const upTo = (n, cur) => (ZERO_DECIMAL.has(cur) ? Math.ceil(n - 1e-9) : Math.cei
 
 export const DEFAULT_RULES = {
   version: 1,
-  duffel: { orderFixed: 3.0, orderPercent: 1.0, ancillaryFixed: 2.0 },        // Duffel pay-as-you-go: per order, per paid extra. Verify against YOUR Duffel contract.
+  suppliers: {                                                                // what each flight supplier charges YOU per sold booking (all fixed amounts in USD). Verify against each contract.
+    duffel: { orderFixed: 3.0, orderPercent: 1.0, perPassengerFixed: 0, ancillaryFixed: 2.0 },     // Duffel pay-as-you-go: $3 per order + 1% of order value, $2 per paid extra
+    mystifly: { orderFixed: 0, orderPercent: 1.0, perPassengerFixed: 2.0, ancillaryFixed: 0 }       // Mystifly (as agreed): $2 per passenger + 1% of successful bookings, billed monthly. Confirm what the 1% is calculated on.
+  },
   gateway: {                                                                 // what the payment provider keeps; adjust to the real fees you are quoted
     // percent + fixed are what the provider keeps per charge. fxPercent is added only when the customer is charged in a currency other than USD (currency conversion).
     // Stripe: 2.9% + $0.30, +1.5% for cards issued outside your country (almost all of your customers) = 4.4%, +1% when converting currency. Confirm with your own Stripe pricing page.
@@ -42,7 +46,7 @@ const isObj = (v) => v && typeof v === 'object' && !Array.isArray(v);
 const merge = (base, over) => { const out = { ...base }; for (const k of Object.keys(over || {})) out[k] = isObj(base[k]) && isObj(over[k]) ? merge(base[k], over[k]) : over[k]; return out; };
 const num = (v, lo, hi, name) => { const n = Number(v); if (!Number.isFinite(n) || n < lo || n > hi) throw new Error(`${name} must be a number from ${lo} to ${hi}`); return n; };
 function validate(r) {
-  num(r.duffel.orderFixed, 0, 500, 'duffel.orderFixed'); num(r.duffel.orderPercent, 0, 20, 'duffel.orderPercent'); num(r.duffel.ancillaryFixed, 0, 500, 'duffel.ancillaryFixed');
+  for (const [k, c] of Object.entries(r.suppliers)) { num(c.orderFixed, 0, 500, `suppliers.${k}.orderFixed`); num(c.orderPercent, 0, 20, `suppliers.${k}.orderPercent`); num(c.perPassengerFixed || 0, 0, 500, `suppliers.${k}.perPassengerFixed`); num(c.ancillaryFixed || 0, 0, 500, `suppliers.${k}.ancillaryFixed`); }
   for (const [k, g] of Object.entries(r.gateway)) { num(g.percent, 0, 20, `gateway.${k}.percent`); num(g.fixed, 0, 50, `gateway.${k}.fixed`); num(g.fxPercent || 0, 0, 10, `gateway.${k}.fxPercent`); }
   if (!Array.isArray(r.markup.tiers) || !r.markup.tiers.length) throw new Error('markup.tiers needs at least one tier');
   let last = 0; r.markup.tiers.forEach((t, i) => { num(t.percent, 0, 50, `tier ${i}.percent`); num(t.minNet, 0, 1000, `tier ${i}.minNet`); if (t.upTo == null) { if (i !== r.markup.tiers.length - 1) throw new Error('only the last tier can have upTo null'); } else { num(t.upTo, 1, 1e7, `tier ${i}.upTo`); if (t.upTo <= last) throw new Error('tiers must be in increasing upTo order'); last = t.upTo; } });
@@ -55,7 +59,8 @@ function validate(r) {
 export function loadRules(env) {
   const raw = String((env && env.PRICING_RULES) || '').trim();
   if (!raw) return { rules: DEFAULT_RULES, error: null, custom: false };
-  try { const r = merge(DEFAULT_RULES, JSON.parse(raw)); validate(r); return { rules: r, error: null, custom: true }; }
+  try { const o = JSON.parse(raw); if (isObj(o) && isObj(o.duffel)) { o.suppliers = merge(isObj(o.suppliers) ? o.suppliers : {}, { duffel: o.duffel }); delete o.duffel; }   // older PRICING_RULES used a top-level "duffel" block
+    const r = merge(DEFAULT_RULES, o); validate(r); return { rules: r, error: null, custom: true }; }
   catch (e) { return { rules: DEFAULT_RULES, error: 'PRICING_RULES ignored: ' + e.message, custom: false }; }
 }
 export function fxRate(env, currency) {
@@ -67,7 +72,7 @@ export function fxRate(env, currency) {
 }
 const cabinKey = (c) => String(c || '').toLowerCase().replace(/[\s-]+/g, '_');
 
-// input: { supplier, base?, tax?, currency, travelers, provider, cabin?, route?: { from, to } }
+// input: { supplier (the fare amount), source (supplier name, default duffel), base?, tax?, currency, travelers, provider, cabin?, route?: { from, to } }
 export function priceQuote(env, input) {
   const { rules } = loadRules(env), cur = String(input.currency || '').toUpperCase(), rate = fxRate(env, cur), S = Number(input.supplier);
   if (!(S > 0)) throw new PricingError('bad_supplier_amount', 'The airline price is not valid.');
@@ -77,15 +82,18 @@ export function priceQuote(env, input) {
   if (rr) { minNet = Math.max(minNet, rr.minNet || 0); pct += rr.percentAdd || 0; }
   const target = Math.max(minNet * rate, S * pct / 100) + rules.markup.perTravelerNet * Math.max(1, input.travelers || 1) * rate;
   const g = rules.gateway[input.provider] || rules.gateway.default, gp = (g.percent + (cur !== 'USD' ? (g.fxPercent || 0) : 0)) / 100, gFixed = g.fixed * rate;
-  const duffelCost = rules.duffel.orderFixed * rate + S * rules.duffel.orderPercent / 100;
-  const total = upTo((S + duffelCost + target + gFixed) / (1 - gp), cur), fee = R2(total - S), gatewayCost = R2(total * gp + gFixed), netMargin = R2(total - S - R2(duffelCost) - gatewayCost);
+  const src = String(input.source || 'duffel').toLowerCase(), sc = rules.suppliers[src];
+  if (!sc) throw new PricingError('supplier_unpriced', `No cost rules exist for supplier "${src}". Add them to PRICING_RULES.`);   // never sell a fare whose cost we do not know
+  const travelers = Math.max(1, input.travelers || 1);
+  const supplierCost = sc.orderFixed * rate + (sc.perPassengerFixed || 0) * travelers * rate + S * sc.orderPercent / 100;
+  const total = upTo((S + supplierCost + target + gFixed) / (1 - gp), cur), fee = R2(total - S), gatewayCost = R2(total * gp + gFixed), netMargin = R2(total - S - R2(supplierCost) - gatewayCost);
   if (fee > S * rules.maxFeePercent / 100) throw new PricingError('fee_too_high', 'The service fee would be unusually high, so this fare is not offered online.');
   if (netMargin < R2(target) - 0.02) throw new PricingError('margin_not_protected', 'Pricing check failed.');   // the maths above makes this impossible; kept as a seat belt
   const base = Number(input.base), tax = Number(input.tax), split = Number.isFinite(base) && Number.isFinite(tax) && base >= 0 && tax >= 0 && Math.abs(base + tax - S) < 0.02;
   return { currency: cur, supplier: R2(S), baseFare: split ? R2(base) : null, taxes: split ? R2(tax) : null, serviceFee: fee, total,
-    internal: { rulesVersion: rules.version, tier: idx, fxPerUsd: rate, provider: input.provider, gateway: { ...g, effectivePercent: R2(gp * 100) }, duffelCostEst: R2(duffelCost), gatewayCostEst: gatewayCost, targetMargin: R2(target), netMarginEst: netMargin } };
+    internal: { rulesVersion: rules.version, tier: idx, fxPerUsd: rate, provider: input.provider, gateway: { ...g, effectivePercent: R2(gp * 100) }, supplierCostEst: R2(supplierCost), source: src, gatewayCostEst: gatewayCost, targetMargin: R2(target), netMarginEst: netMargin } };
 }
-export function pricingSummary(env, provider) {
-  const { rules, error, custom } = loadRules(env), g = rules.gateway[provider] || rules.gateway.default, t = rules.markup.tiers;
-  return { ok: !error, error, custom, description: `Net margin ${t.map((x) => `${x.upTo == null ? 'above' : 'up to $' + x.upTo}: max($${x.minNet}, ${x.percent}%)`).join('; ')}. Duffel cost $${rules.duffel.orderFixed} + ${rules.duffel.orderPercent}%. Gateway (${provider || 'default'}) ${g.percent}%${g.fxPercent ? ' (+' + g.fxPercent + '% if not USD)' : ''} + $${g.fixed}.` };
+export function pricingSummary(env, provider, source) {
+  const { rules, error, custom } = loadRules(env), src = String(source || 'duffel').toLowerCase(), sc = rules.suppliers[src] || {}, g = rules.gateway[provider] || rules.gateway.default, t = rules.markup.tiers;
+  return { ok: !error, error, custom, description: `Net margin ${t.map((x) => `${x.upTo == null ? 'above' : 'up to $' + x.upTo}: max($${x.minNet}, ${x.percent}%)`).join('; ')}. Supplier cost (${src}) $${sc.orderFixed || 0} per order${sc.perPassengerFixed ? ' + $' + sc.perPassengerFixed + ' per passenger' : ''} + ${sc.orderPercent || 0}%. Gateway (${provider || 'default'}) ${g.percent}%${g.fxPercent ? ' (+' + g.fxPercent + '% if not USD)' : ''} + $${g.fixed}.` };
 }

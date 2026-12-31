@@ -1,25 +1,23 @@
 import { guard } from '../_lib/http.js';
+import { getSupplier } from '../_lib/suppliers/index.js';
 // Cloudflare Pages Function: finds a booking by reference + last name.  URL: /api/lookup
 const json = (code, obj) => new Response(JSON.stringify(obj), { status: code, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z]/g, '');
 
 export async function onRequestPost({ request, env }) {
   { const bad = guard(request, env); if (bad) return bad; }
-  const token = env.DUFFEL_TOKEN;
-  if (!token) return json(500, { error: 'Booking lookup is not configured yet.' });
+  let S; try { S = getSupplier(env); } catch (e) { return json(500, { error: 'Booking lookup is not configured yet.' }); }
+  if (!S.configured(env)) return json(500, { error: 'Booking lookup is not configured yet.' });
   let b;
   try { b = await request.json(); } catch (e) { return json(400, { error: 'Invalid request.' }); }
   const ref = String(b.reference || '').trim().toUpperCase(), last = norm(b.lastName);
   if (!/^[A-Z0-9]{5,8}$/.test(ref) || !last) return json(400, { error: 'Please enter your booking reference and last name.' });
 
   try {
-    const r = await fetch(`https://api.duffel.com/air/orders?booking_reference=${encodeURIComponent(ref)}&limit=10`, {
-      headers: { Authorization: `Bearer ${token}`, 'Duffel-Version': 'v2', Accept: 'application/json' }
-    });
-    const j = await r.json();
-    if (!r.ok) return json(502, { error: 'Booking lookup is temporarily unavailable. Please try again.' });
-    const o = (j.data || []).find((x) => (x.passengers || []).some((p) => norm(p.family_name) === last));
-    if (!o) return json(404, { error: 'We could not find a booking with those details. Please check your reference and last name.' });
+    const f = await S.findBooking(env, ref, last);
+    if (f.outcome === 'unavailable') return json(502, { error: 'Booking lookup is temporarily unavailable. Please try again.' });
+    if (f.outcome !== 'ok') return json(404, { error: 'We could not find a booking with those details. Please check your reference and last name.' });
+    const o = f.order;
 
     const docs = o.documents || [];
     const ticketFor = (id) => { const d = docs.find((x) => x.type === 'electronic_ticket' && (x.passenger_ids || []).includes(id)); return d ? d.unique_identifier : null; };

@@ -5,10 +5,10 @@ import { configuredProvider, readyProviders, adapterFor, duffelMode } from './pa
 import { pricingSummary } from './pricing.js';
 import { refundPayment, reconcileOrder, confirmOrder, retryBooking } from './checkout.js';
 import { sendConfirmation } from './email.js';
-import * as D from './duffel.js';
+import { supplierName, supplierOf, airlineOrderId } from './suppliers/index.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, q = encodeURIComponent;
-const ORDER_COLS = 'id,public_ref,status,amount,fee_amount,fare_amount,currency,travelers,booking_reference,duffel_order_id,ticket_status,attempts,last_error,confirmation_sent_at,created_at,updated_at';
+const ORDER_COLS = 'id,public_ref,status,amount,fee_amount,fare_amount,currency,travelers,booking_reference,duffel_order_id,supplier,supplier_order_id,ticket_status,attempts,last_error,confirmation_sent_at,created_at,updated_at';
 const mask = { email: (e) => (e ? e[0] + '***' + e.slice(e.indexOf('@')) : ''), phone: (p) => (p ? p.slice(0, 4) + '****' + p.slice(-2) : ''), pass: (n) => (n ? '***' + String(n).slice(-3) : '') };
 const pick = (o, keys) => Object.fromEntries(keys.split(',').map((k) => [k, o[k]]));
 const two = (n) => (Math.round(Number(n) * 100) / 100).toFixed(2);
@@ -29,8 +29,8 @@ export const me = (staff, env) => ({ id: staff.id, email: staff.email, role: sta
 export async function health(env) {
   const cfg = configuredProvider(env), enabled = readyProviders(env).map((x) => x.name); let ledger = false;
   try { await L.list(env, 'orders', 'select=id&limit=1'); ledger = true; } catch (e) { ledger = false; }
-  return { provider: cfg.provider ? { name: cfg.provider.name, mode: cfg.provider.mode, ok: true } : { ok: false, problem: cfg.error }, ledgerReachable: ledger, duffelMode: duffelMode(env), paymentModeSetting: env.PAYMENT_MODE === 'live' ? 'live' : 'test',
-    webhookSecretSet: (() => { const w = readyProviders(env).filter((p) => p.capabilities.webhooks); return w.length ? w.every((p) => p.webhookConfigured(env)) : true; })(), emailConfigured: !!env.RESEND_API_KEY, adminEmailAllowList: !!env.ADMIN_EMAILS, mfaRequired: String(env.ADMIN_REQUIRE_MFA) === 'true', pricing: pricingSummary(env, cfg.provider && cfg.provider.name), enabledMethods: enabled };
+  return { provider: cfg.provider ? { name: cfg.provider.name, mode: cfg.provider.mode, ok: true } : { ok: false, problem: cfg.error }, ledgerReachable: ledger, duffelMode: duffelMode(env), supplier: supplierName(env), paymentModeSetting: env.PAYMENT_MODE === 'live' ? 'live' : 'test',
+    webhookSecretSet: (() => { const w = readyProviders(env).filter((p) => p.capabilities.webhooks); return w.length ? w.every((p) => p.webhookConfigured(env)) : true; })(), emailConfigured: !!env.RESEND_API_KEY, adminEmailAllowList: !!env.ADMIN_EMAILS, mfaRequired: String(env.ADMIN_REQUIRE_MFA) === 'true', pricing: pricingSummary(env, cfg.provider && cfg.provider.name, supplierName(env)), enabledMethods: enabled };
 }
 
 export async function stats(env, days) {
@@ -63,7 +63,7 @@ export async function listOrders(env, p) {
   if (text) {                                                  // exact-match lookups: booking reference, our reference, Duffel id, payment ids
     ids = new Set(); const up = text.toUpperCase();
     const add = async (table, filter, col) => { for (const r of await L.list(env, table, `${filter}&select=${col}&limit=50`)) ids.add(r[col]); };
-    await add('orders', `public_ref=eq.${q(up)}`, 'id'); await add('orders', `booking_reference=eq.${q(up)}`, 'id'); await add('orders', `duffel_order_id=eq.${q(text)}`, 'id');
+    await add('orders', `public_ref=eq.${q(up)}`, 'id'); await add('orders', `booking_reference=eq.${q(up)}`, 'id'); await add('orders', `duffel_order_id=eq.${q(text)}`, 'id'); await add('orders', `supplier_order_id=eq.${q(text)}`, 'id');
     if (UUID.test(text)) { await add('orders', `id=eq.${text}`, 'id'); await add('payments', `id=eq.${text}`, 'order_id'); }
     await add('payments', `provider_payment_id=eq.${q(text)}`, 'order_id'); await add('payments', `provider_capture_id=eq.${q(text)}`, 'order_id');
   }
@@ -86,9 +86,9 @@ export async function listOrders(env, p) {
 const allowed = (order, payments, role) => {
   const pay = payments[payments.length - 1], a = ['add_note'];
   if (pay) a.push('verify_payment');
-  if (order.status === 'confirmed' && order.duffel_order_id) a.push('resend_email');
+  if (order.status === 'confirmed' && airlineOrderId(order)) a.push('resend_email');
   if (role === 'admin') {
-    if (order.status === 'needs_review') { a.push('reconcile'); if (pay && ['paid', 'needs_review', 'processing'].includes(pay.status)) { a.push('link_duffel_order'); if (!order.duffel_order_id) a.push('retry_booking'); } }
+    if (order.status === 'needs_review') { a.push('reconcile'); if (pay && ['paid', 'needs_review', 'processing'].includes(pay.status)) { a.push('link_duffel_order'); if (!airlineOrderId(order)) a.push('retry_booking'); } }
     if (pay && pay.status === 'needs_review') a.push('resolve_payment');
     if (order.status === 'needs_review' && pay && ['needs_review', 'processing'].includes(pay.status)) a.push('release_hold');
     if (order.status === 'needs_review' && pay && pay.status !== 'needs_review') a.push('close_failed');
@@ -130,7 +130,7 @@ export async function action(env, staff, body) {
   if (act === 'resend_email') {
     const last = await L.find(env, 'payment_events', `order_id=eq.${target.id}&event_type=eq.email_resent&order=created_at.desc`);
     if (last && Date.now() - Date.parse(last.created_at) < 60000) throw new Fail(429, 'An email was just sent. Please wait a minute.');
-    const d = await D.getOrder(env, target.duffel_order_id); if (d.outcome !== 'ok') throw new Fail(503, 'The airline system could not be reached.');
+    const d = await supplierOf(target).getOrder(env, airlineOrderId(target)); if (d.outcome !== 'ok') throw new Fail(503, 'The airline system could not be reached.');
     const sent = await sendConfirmation(env, d.order, { amount: two(target.amount), currency: target.currency, fee: two(target.fee_amount), method: (adapterFor(payment && payment.provider) || {}).label || '' });
     await audit(env, staff, target, payment, 'email_resent', { ok: !!sent.ok });
     if (sent.ok) await L.patch(env, 'orders', target.id, { confirmation_sent_at: new Date().toISOString() });
@@ -143,7 +143,7 @@ export async function action(env, staff, body) {
 
   if (act === 'link_duffel_order') {                              // staff found the booking in Duffel; the server re-checks it before linking
     const did = String(body.duffelOrderId || '').trim(); if (!/^ord_[A-Za-z0-9]{6,60}$/.test(did)) throw new Fail(400, 'Enter the Duffel order id (it starts with ord_).');
-    const taken = await L.find(env, 'orders', `duffel_order_id=eq.${q(did)}`); if (taken) throw new Fail(409, 'That Duffel order is already linked to another order.');
+    const D = supplierOf(target), taken = (await L.find(env, 'orders', `duffel_order_id=eq.${q(did)}`)) || (await L.find(env, 'orders', `supplier_order_id=eq.${q(did)}`)); if (taken) throw new Fail(409, 'That Duffel order is already linked to another order.');
     const d = await D.getOrder(env, did); if (d.outcome === 'none') throw new Fail(404, 'Duffel has no order with that id.'); if (d.outcome !== 'ok') throw new Fail(503, 'The airline system could not be reached.');
     const o = d.order, req = target.booking_request || {};
     const same = o.total_currency === target.currency && Number(o.total_amount) === Number(target.fare_amount)
@@ -169,7 +169,7 @@ export async function action(env, staff, body) {
   if (act === 'release_hold') {                                   // the customer's card was only HELD: let it go, so the customer is not charged
     const why = note(body.note, 5), ad = adapterFor(payment.provider);
     if (!ad || !ad.release) throw new Fail(409, 'This payment method has no hold to release.');
-    if (target.duffel_order_id) throw new Fail(409, 'This order has an airline booking. Link or cancel that booking first; do not release the hold.');
+    if (airlineOrderId(target)) throw new Fail(409, 'This order has an airline booking. Link or cancel that booking first; do not release the hold.');
     const a = { providerPaymentId: payment.provider_payment_id, paymentId: payment.id, amount: Number(payment.amount), currency: payment.currency, formatted: ad.formatAmount(Number(payment.amount), payment.currency) };
     let st; try { st = await ad.getPaymentStatus(env, a); } catch (e) { st = { status: 'unknown' }; }
     if (st.status !== 'authorized') throw new Fail(409, `The provider does not show a hold on this payment (it says: ${st.status}).`);
